@@ -17,7 +17,7 @@ import (
 // scheduleCell は旬1マスです。InRange は工程の開始〜終了に掛かるとき true です。
 // CapClass は一覧では工程キャパ超過（黄／赤）、案件スケジュールの残工数行ではマイナスのとき cap-over です。
 // CapDays は一覧の工程キャパ（人日）。ActualDays は time_entry を旬に集めた実績（人日表示）です。
-// CapHeads は工程キャパの人数（title 用）です。
+// 0 円単価のアサインはキャパ・実績のどちらにも含めません。CapHeads は工程キャパの人数（title 用）です。
 type scheduleCell struct {
 	YM         string
 	Decade     int
@@ -273,7 +273,7 @@ func (s *Server) buildSchedulePage(w http.ResponseWriter, r *http.Request, in sc
 	if err != nil {
 		return schedulePage{}, err
 	}
-	processActualMap, taskActualMap, processActualTotals, taskActualTotals, err := s.scheduleActualMaps(r.Context(), assigns, in.From, in.To)
+	processActualMap, taskActualMap, processActualTotals, taskActualTotals, err := s.scheduleActualMaps(r.Context(), assigns, billable, in.From, in.To)
 	if err != nil {
 		return schedulePage{}, err
 	}
@@ -371,7 +371,8 @@ func (s *Server) buildSchedulePage(w http.ResponseWriter, r *http.Request, in sc
 }
 
 // scheduleActualMaps は表示期間の実績を、工程／タスク × 旬と行合計にまとめます。
-func (s *Server) scheduleActualMaps(ctx context.Context, assigns []store.Assignment, fromYM, toYM string) (
+// billable が false のアサイン（0 円単価の OJT など）の実績は含めません。
+func (s *Server) scheduleActualMaps(ctx context.Context, assigns []store.Assignment, billable map[string]bool, fromYM, toYM string) (
 	processCells, taskCells, processTotals, taskTotals map[string]int64, err error,
 ) {
 	processCells = map[string]int64{}
@@ -397,7 +398,23 @@ func (s *Server) scheduleActualMaps(ctx context.Context, assigns []store.Assignm
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
+	processCells, taskCells, processTotals, taskTotals = accumulateScheduleActuals(entries, lineOf, billable)
+	return processCells, taskCells, processTotals, taskTotals, nil
+}
+
+// accumulateScheduleActuals は entries を工程／タスク × 旬と行合計にまとめます。
+// billable が false のアサインの分は飛ばします。
+func accumulateScheduleActuals(entries []store.TimeEntry, lineOf map[string]string, billable map[string]bool) (
+	processCells, taskCells, processTotals, taskTotals map[string]int64,
+) {
+	processCells = map[string]int64{}
+	taskCells = map[string]int64{}
+	processTotals = map[string]int64{}
+	taskTotals = map[string]int64{}
 	for _, e := range entries {
+		if !billable[e.AssignmentID] {
+			continue
+		}
 		day, err := time.Parse("2006-01-02", e.WorkDate)
 		if err != nil {
 			continue
@@ -415,7 +432,7 @@ func (s *Server) scheduleActualMaps(ctx context.Context, assigns []store.Assignm
 			taskTotals[e.TaskID] += e.Minutes
 		}
 	}
-	return processCells, taskCells, processTotals, taskTotals, nil
+	return processCells, taskCells, processTotals, taskTotals
 }
 
 // attachActualMeta は行の実績合計と、割当に対する超過判定を付けます。
@@ -658,7 +675,7 @@ func (s *Server) scheduleTaskGroups(
 }
 
 // assignmentBillable はアサイン ID ごとに、開始日時点の単価が 0 円超かどうかを返します。
-// 0 円単価（OJT）はキャパに含めないための判定です。
+// 0 円単価（OJT）はキャパと実績表示のどちらにも含めないための判定です。
 func (s *Server) assignmentBillable(ctx context.Context, assigns []store.Assignment) (map[string]bool, error) {
 	out := make(map[string]bool, len(assigns))
 	cache := map[string]bool{}

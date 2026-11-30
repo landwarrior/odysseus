@@ -6,6 +6,34 @@ import (
 	"odysseus/internal/store"
 )
 
+func TestAccumulateScheduleActualsSkipsZeroRate(t *testing.T) {
+	entries := []store.TimeEntry{
+		{AssignmentID: "bill", TaskID: "t1", WorkDate: "2026-11-05", Minutes: 480},
+		{AssignmentID: "ojt", TaskID: "t1", WorkDate: "2026-11-05", Minutes: 240},
+		{AssignmentID: "bill", TaskID: "", WorkDate: "2026-11-12", Minutes: 120},
+	}
+	lineOf := map[string]string{"bill": "p1", "ojt": "p1"}
+	billable := map[string]bool{"bill": true, "ojt": false}
+
+	processCells, taskCells, processTotals, taskTotals := accumulateScheduleActuals(entries, lineOf, billable)
+
+	if got := processTotals["p1"]; got != 600 {
+		t.Fatalf("process total = %d, want 600 (ojt excluded)", got)
+	}
+	if got := processCells["p1|2026-11|1"]; got != 480 {
+		t.Fatalf("early Nov process = %d, want 480", got)
+	}
+	if got := processCells["p1|2026-11|2"]; got != 120 {
+		t.Fatalf("mid Nov process = %d, want 120", got)
+	}
+	if got := taskTotals["t1"]; got != 480 {
+		t.Fatalf("task total = %d, want 480 (ojt excluded)", got)
+	}
+	if got := taskCells["t1|2026-11|1"]; got != 480 {
+		t.Fatalf("early Nov task = %d, want 480", got)
+	}
+}
+
 func TestUniqueAssigneesInDecade(t *testing.T) {
 	assigns := []store.Assignment{
 		{ID: "1", PersonID: "a", ProjectProcessID: "p1", StartDate: "2026-11-01", EndDate: "2026-11-30"},
