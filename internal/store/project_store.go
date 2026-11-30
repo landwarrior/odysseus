@@ -373,7 +373,7 @@ func RateKindOK(kind string, rate Rate, hasRate bool) bool {
 }
 
 // RatePositive は kind に合う単価が設定済みかつ 0 円超のとき true です。
-// 0 円単価（OJT など）はアサイン可能でもキャパには含めません。
+// 0 円単価（OJT など）はアサイン可能でも、スケジュールのキャパと実績表示には含めません。
 func RatePositive(kind string, rate Rate, hasRate bool) bool {
 	if !RateKindOK(kind, rate, hasRate) {
 		return false
