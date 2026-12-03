@@ -34,6 +34,26 @@ func TestAccumulateScheduleActualsSkipsZeroRate(t *testing.T) {
 	}
 }
 
+// 割当済列の実績分子は表示期間外も含めた全期間合計であること（割当合計と同じ扱い）。
+func TestAccumulateScheduleActualsTotalsIgnoreDisplayWindow(t *testing.T) {
+	entries := []store.TimeEntry{
+		{AssignmentID: "bill", TaskID: "t1", WorkDate: "2026-01-05", Minutes: 480},  // 表示外
+		{AssignmentID: "bill", TaskID: "t1", WorkDate: "2026-11-05", Minutes: 240}, // 表示内想定
+		{AssignmentID: "bill", TaskID: "", WorkDate: "2026-12-20", Minutes: 120},   // 表示外
+	}
+	lineOf := map[string]string{"bill": "p1"}
+	billable := map[string]bool{"bill": true}
+
+	_, _, processTotals, taskTotals := accumulateScheduleActuals(entries, lineOf, billable)
+
+	if got := processTotals["p1"]; got != 840 {
+		t.Fatalf("process total = %d, want 840 (all periods)", got)
+	}
+	if got := taskTotals["t1"]; got != 720 {
+		t.Fatalf("task total = %d, want 720 (all periods)", got)
+	}
+}
+
 func TestUniqueAssigneesInDecade(t *testing.T) {
 	assigns := []store.Assignment{
 		{ID: "1", PersonID: "a", ProjectProcessID: "p1", StartDate: "2026-11-01", EndDate: "2026-11-30"},
