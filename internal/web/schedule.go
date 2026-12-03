@@ -273,7 +273,7 @@ func (s *Server) buildSchedulePage(w http.ResponseWriter, r *http.Request, in sc
 	if err != nil {
 		return schedulePage{}, err
 	}
-	processActualMap, taskActualMap, processActualTotals, taskActualTotals, err := s.scheduleActualMaps(r.Context(), assigns, billable, in.From, in.To)
+	processActualMap, taskActualMap, processActualTotals, taskActualTotals, err := s.scheduleActualMaps(r.Context(), assigns, billable)
 	if err != nil {
 		return schedulePage{}, err
 	}
@@ -370,9 +370,11 @@ func (s *Server) buildSchedulePage(w http.ResponseWriter, r *http.Request, in sc
 	}, nil
 }
 
-// scheduleActualMaps は表示期間の実績を、工程／タスク × 旬と行合計にまとめます。
+// scheduleActualMaps は実績を、工程／タスク × 旬と行合計にまとめます。
+// 行合計（割当済列の分子）は表示期間に縛らず全期間です（割当合計と同じ）。
+// 旬セル用の map も全期間分入りますが、画面は表示月のキーだけを見ます。
 // billable が false のアサイン（0 円単価の OJT など）の実績は含めません。
-func (s *Server) scheduleActualMaps(ctx context.Context, assigns []store.Assignment, billable map[string]bool, fromYM, toYM string) (
+func (s *Server) scheduleActualMaps(ctx context.Context, assigns []store.Assignment, billable map[string]bool) (
 	processCells, taskCells, processTotals, taskTotals map[string]int64, err error,
 ) {
 	processCells = map[string]int64{}
@@ -388,13 +390,7 @@ func (s *Server) scheduleActualMaps(ctx context.Context, assigns []store.Assignm
 		ids[i] = a.ID
 		lineOf[a.ID] = a.ProjectProcessID
 	}
-	fromDay := fromYM + "-01"
-	end, err := time.Parse("2006-01", toYM)
-	if err != nil {
-		return nil, nil, nil, nil, err
-	}
-	until := end.AddDate(0, 1, 0).Format("2006-01-02")
-	entries, err := s.store.ListEntries(ctx, ids, fromDay, until)
+	entries, err := s.store.ListEntries(ctx, ids, "", "")
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
