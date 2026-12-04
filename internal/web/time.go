@@ -60,6 +60,8 @@ type timePage struct {
 	DayTotal       string
 	HiddenDayTotal string // フォームに出ない同日実績。JS の合計に足す。
 	SavedDates     []string
+	CanExport      bool   // 管理者または本人で、表示月に実績が1件以上あるとき真。
+	ExportMonth    string // 表示日が含まれる YYYY-MM
 }
 
 // handleTime は横断の実績入力画面を出します。
@@ -177,9 +179,19 @@ func (s *Server) timeContext(w http.ResponseWriter, r *http.Request) (timePage, 
 	}
 	canProxy := me.IsAdmin || s.hasManagedProjects(r, me.ID)
 	if len(people) == 0 {
+		today := time.Now().Format("2006-01-02")
 		page := timePage{
-			base: s.page(w, r, "実績登録"), Date: time.Now().Format("2006-01-02"),
-			ShowPerson: canProxy,
+			base: s.page(w, r, "実績登録"), Date: today,
+			ShowPerson: canProxy, ExportMonth: today[:7],
+		}
+		if me.IsAdmin {
+			page.PersonID = me.ID
+			canExport, err := s.canShowActualExport(r.Context(), me, me.ID, today, false)
+			if err != nil {
+				s.fail(w, err)
+				return timePage{}, nil, false
+			}
+			page.CanExport = canExport
 		}
 		page.Warn = "入力できるアサインがありません。"
 		s.render(w, http.StatusOK, "time_form", page)
@@ -201,9 +213,16 @@ func (s *Server) timeContext(w http.ResponseWriter, r *http.Request) (timePage, 
 		return timePage{}, nil, false
 	}
 	if len(assignments) == 0 {
+		today := time.Now().Format("2006-01-02")
+		canExport, err := s.canShowActualExport(r.Context(), me, personID, today, false)
+		if err != nil {
+			s.fail(w, err)
+			return timePage{}, nil, false
+		}
 		page := timePage{
-			base: s.page(w, r, "実績登録"), Date: time.Now().Format("2006-01-02"),
+			base: s.page(w, r, "実績登録"), Date: today,
 			PersonID: personID, People: people, ShowPerson: canProxy, CanPickPerson: canProxy && len(people) > 1,
+			CanExport: canExport, ExportMonth: today[:7],
 		}
 		page.Warn = "入力できるアサインがありません。"
 		s.render(w, http.StatusOK, "time_form", page)
@@ -273,6 +292,11 @@ func (s *Server) timeContext(w http.ResponseWriter, r *http.Request) (timePage, 
 	}
 	sort.Strings(savedDates)
 
+	canExport, err := s.canShowActualExport(r.Context(), me, personID, date, len(savedDates) > 0)
+	if err != nil {
+		s.fail(w, err)
+		return timePage{}, nil, false
+	}
 	page := timePage{
 		base: s.page(w, r, "実績登録"), Date: date, PrevDate: prevDate, NextDate: nextDate,
 		PersonID: personID, People: people,
@@ -280,6 +304,7 @@ func (s *Server) timeContext(w http.ResponseWriter, r *http.Request) (timePage, 
 		Groups: groups, Columns: columns, Cells: cells,
 		DayTotal: calc.FormatHours(dayMinutes), HiddenDayTotal: calc.FormatHours(hiddenMinutes),
 		SavedDates: savedDates,
+		CanExport: canExport, ExportMonth: date[:7],
 	}
 	return page, columns, true
 }

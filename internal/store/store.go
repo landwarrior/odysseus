@@ -253,6 +253,19 @@ type TimeEntry struct {
 	Minutes      int64
 }
 
+// ActualEntry は人材の実績を案件・工程・タスク付きで表します（Excel 出力用）。
+// TaskID / TaskName が空のときは、タスク未分割の実績です。完了案件も含みます。
+type ActualEntry struct {
+	ProjectID   string
+	ProjectCode string
+	ProjectName string
+	ProcessName string
+	TaskID      string
+	TaskName    string
+	WorkDate    string
+	Minutes     int64
+}
+
 // DayCell は1日の保存指示です。Minutes が 0 以下のときは、その日の実績を削除します。
 // TaskID が空のときは task_id IS NULL の行を対象にします。
 type DayCell struct {
