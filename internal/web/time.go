@@ -178,20 +178,18 @@ func (s *Server) timeContext(w http.ResponseWriter, r *http.Request) (timePage, 
 		return timePage{}, nil, false
 	}
 	canProxy := me.IsAdmin || s.hasManagedProjects(r, me.ID)
+	date, prevDate, nextDate := resolveTimeDate(r)
 	if len(people) == 0 {
-		today := time.Now().Format("2006-01-02")
-		page := timePage{
-			base: s.page(w, r, "実績登録"), Date: today,
-			ShowPerson: canProxy, ExportMonth: today[:7],
+		// 完了前アサインが無くても、完了案件の実績 Excel は本人（管理者含む）向けに出せる。
+		canExport, err := s.canShowActualExport(r.Context(), me, me.ID, date, false)
+		if err != nil {
+			s.fail(w, err)
+			return timePage{}, nil, false
 		}
-		if me.IsAdmin {
-			page.PersonID = me.ID
-			canExport, err := s.canShowActualExport(r.Context(), me, me.ID, today, false)
-			if err != nil {
-				s.fail(w, err)
-				return timePage{}, nil, false
-			}
-			page.CanExport = canExport
+		page := timePage{
+			base: s.page(w, r, "実績登録"), Date: date, PrevDate: prevDate, NextDate: nextDate,
+			PersonID: me.ID, ShowPerson: canProxy,
+			CanExport: canExport, ExportMonth: date[:7],
 		}
 		page.Warn = "入力できるアサインがありません。"
 		s.render(w, http.StatusOK, "time_form", page)
@@ -213,16 +211,15 @@ func (s *Server) timeContext(w http.ResponseWriter, r *http.Request) (timePage, 
 		return timePage{}, nil, false
 	}
 	if len(assignments) == 0 {
-		today := time.Now().Format("2006-01-02")
-		canExport, err := s.canShowActualExport(r.Context(), me, personID, today, false)
+		canExport, err := s.canShowActualExport(r.Context(), me, personID, date, false)
 		if err != nil {
 			s.fail(w, err)
 			return timePage{}, nil, false
 		}
 		page := timePage{
-			base: s.page(w, r, "実績登録"), Date: today,
+			base: s.page(w, r, "実績登録"), Date: date, PrevDate: prevDate, NextDate: nextDate,
 			PersonID: personID, People: people, ShowPerson: canProxy, CanPickPerson: canProxy && len(people) > 1,
-			CanExport: canExport, ExportMonth: today[:7],
+			CanExport: canExport, ExportMonth: date[:7],
 		}
 		page.Warn = "入力できるアサインがありません。"
 		s.render(w, http.StatusOK, "time_form", page)
@@ -234,18 +231,6 @@ func (s *Server) timeContext(w http.ResponseWriter, r *http.Request) (timePage, 
 		s.fail(w, err)
 		return timePage{}, nil, false
 	}
-	date := r.URL.Query().Get("date")
-	if r.Method == http.MethodPost {
-		if d := r.FormValue("work_date"); d != "" {
-			date = d
-		}
-	}
-	if _, msg := normalizeDate(date, true); msg != "" {
-		date = time.Now().Format("2006-01-02")
-	}
-	day, _ := time.Parse("2006-01-02", date)
-	prevDate := day.AddDate(0, 0, -1).Format("2006-01-02")
-	nextDate := day.AddDate(0, 0, 1).Format("2006-01-02")
 	monthStart := date[:7] + "-01"
 	monthEnd, _ := time.Parse("2006-01-02", monthStart)
 	monthUntil := monthEnd.AddDate(0, 1, 0).Format("2006-01-02")
@@ -554,4 +539,23 @@ func timeURL(date, personID string) string {
 		path += "&person=" + url.QueryEscape(personID)
 	}
 	return path
+}
+
+// resolveTimeDate はクエリまたはフォームの日付を YYYY-MM-DD に直し、前日・翌日も返します。
+// 空や不正なら今日です。スラッシュ区切りも受け付けます。
+func resolveTimeDate(r *http.Request) (date, prevDate, nextDate string) {
+	raw := r.URL.Query().Get("date")
+	if r.Method == http.MethodPost {
+		if d := r.FormValue("work_date"); d != "" {
+			raw = d
+		}
+	}
+	date, msg := normalizeDate(raw, true)
+	if msg != "" {
+		date = time.Now().Format("2006-01-02")
+	}
+	day, _ := time.Parse("2006-01-02", date)
+	prevDate = day.AddDate(0, 0, -1).Format("2006-01-02")
+	nextDate = day.AddDate(0, 0, 1).Format("2006-01-02")
+	return date, prevDate, nextDate
 }

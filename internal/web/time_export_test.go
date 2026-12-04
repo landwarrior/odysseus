@@ -189,6 +189,32 @@ func TestTimeExcelExport(t *testing.T) {
 	if status != http.StatusForbidden {
 		t.Fatalf("manager proxy export: %d %s", status, bodyBytes)
 	}
+
+	slashStatus, slashBody := member.get(t, "/time?date=2026/04/03")
+	if slashStatus != http.StatusOK {
+		t.Fatalf("slash date page: %d %s", slashStatus, slashBody)
+	}
+	if !strings.Contains(slashBody, `value="2026-04-03"`) {
+		t.Fatalf("slash date should normalize:\n%s", slashBody)
+	}
+
+	order := int64(800000)
+	if _, err := st.SaveProject(ctx, store.Project{
+		ID: project.ID, Code: "P1", Name: "案件一", OrderAmount: &order,
+		StartDate: "2026-04-01", EndDate: "2026-04-30", Status: "closed",
+	}, []store.LineWrite{{
+		ProcessID: build, StartDate: "2026-04-01", EndDate: "2026-04-30", PlannedMinutes: 5 * 480,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	closedPage := member.getBody(t, "/time?date=2026-04-10")
+	if !strings.Contains(closedPage, "当月の実績をExcel出力") {
+		t.Fatalf("closed-only month should still allow self export:\n%s", closedPage)
+	}
+	status, _, _ = member.getBytes(t, "/time/export?date=2026-04-10")
+	if status != http.StatusOK {
+		t.Fatalf("closed-only export: %d", status)
+	}
 }
 
 func (c *client) getBytes(t *testing.T, path string) (int, http.Header, []byte) {
