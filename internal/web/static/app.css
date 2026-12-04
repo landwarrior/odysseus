@@ -1987,6 +1987,21 @@ main.time-page .time-saved-dates {
 main.time-page .time-saved-dates a.current {
   font-weight: 700;
 }
+main.time-page .time-export {
+  margin: 1.75rem 0 0;
+  padding: 0.85rem 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-sizing: border-box;
+}
+main.time-page .time-export h2 {
+  margin: 0 0 0.45rem;
+  font-size: 1.05rem;
+}
+main.time-page .time-export .note {
+  margin: 0 0 0.75rem;
+}
 @media (max-width: 28rem) {
   main.time-page .time-toolbar-row {
     flex-wrap: wrap;

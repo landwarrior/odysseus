@@ -396,6 +396,77 @@ func plannedCostForKind(start, end, kind string, rate Rate, hasRate bool) (int64
 	return 0, true
 }
 
+// HasPersonActualEntries は personID に from 以上 until 未満の実績が1件でもあれば真です。
+// 完了案件も含みます。Excel 出力ボタンの表示判定に使います。
+func (s *Store) HasPersonActualEntries(ctx context.Context, personID, from, until string) (bool, error) {
+	query := `
+		SELECT 1
+		FROM time_entry e
+		JOIN assignment a ON a.id = e.assignment_id
+		WHERE a.person_id = ?`
+	args := []any{personID}
+	if from != "" {
+		query += ` AND e.work_date >= ?`
+		args = append(args, from)
+	}
+	if until != "" {
+		query += ` AND e.work_date < ?`
+		args = append(args, until)
+	}
+	query += ` LIMIT 1`
+	var one int
+	err := s.db.QueryRow(ctx, query, args...).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// ListPersonActualEntries は personID の実績を、案件・工程・タスク名付きで返します。
+// from 以上 until 未満の作業日に限ります。完了案件も含みます。
+func (s *Store) ListPersonActualEntries(ctx context.Context, personID, from, until string) ([]ActualEntry, error) {
+	query := `
+		SELECT project.id, project.code, project.name, process.name,
+			COALESCE(t.id, ''), COALESCE(t.name, ''), e.work_date, e.minutes
+		FROM time_entry e
+		JOIN assignment a ON a.id = e.assignment_id
+		JOIN project_process pp ON pp.id = a.project_process_id
+		JOIN project ON project.id = pp.project_id
+		JOIN process ON process.id = pp.process_id
+		LEFT JOIN project_task t ON t.id = e.task_id
+		WHERE a.person_id = ?`
+	args := []any{personID}
+	if from != "" {
+		query += ` AND e.work_date >= ?`
+		args = append(args, from)
+	}
+	if until != "" {
+		query += ` AND e.work_date < ?`
+		args = append(args, until)
+	}
+	query += ` ORDER BY project.code, process.sort_order, process.name, t.sort_order, t.name, e.work_date`
+	rows, err := s.db.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ActualEntry
+	for rows.Next() {
+		var e ActualEntry
+		if err := rows.Scan(
+			&e.ProjectID, &e.ProjectCode, &e.ProjectName, &e.ProcessName,
+			&e.TaskID, &e.TaskName, &e.WorkDate, &e.Minutes,
+		); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
 // ListEntries は assignmentIDs の実績を返します。
 // from 以上 until 未満の作業日に限ります。どちらかが空なら、その端は制限しません。
 func (s *Store) ListEntries(ctx context.Context, assignmentIDs []string, from, until string) ([]TimeEntry, error) {

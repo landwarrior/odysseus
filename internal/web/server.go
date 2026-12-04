@@ -166,6 +166,7 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /time", s.requireLogin(s.handleTime))
 	mux.HandleFunc("POST /time", s.requireLogin(s.handleTimeSave))
+	mux.HandleFunc("GET /time/export", s.requireLogin(s.handleTimeExport))
 	mux.HandleFunc("GET /time/{projectID}", s.requireLogin(s.handleTimeProjectRedirect))
 
 	if s.cfg.Dev {

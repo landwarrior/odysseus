@@ -282,6 +282,102 @@ func TestUpdatePersonClearsProjectManagers(t *testing.T) {
 	}
 }
 
+func TestListPersonActualEntries(t *testing.T) {
+	ctx := context.Background()
+	st := newTestStore(t)
+	if _, _, err := st.Seed(ctx); err != nil {
+		t.Fatal(err)
+	}
+	roles, err := st.ListRoles(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	processes, err := st.ListProcesses(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pg Role
+	var build Process
+	for _, role := range roles {
+		if role.Name == "PG" {
+			pg = role
+		}
+	}
+	for _, process := range processes {
+		if process.Name == "製造" {
+			build = process
+		}
+	}
+	person, err := st.InsertPerson(ctx, NewPerson{Code: "m01", Name: "山田", Password: "memberpass", Active: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.InsertRate(ctx, Rate{PersonID: person.ID, RoleID: pg.ID, FromDate: "2026-01-01", HourlyYen: Yen(3000)}); err != nil {
+		t.Fatal(err)
+	}
+	order := int64(1000000)
+	projectID, err := st.SaveProject(ctx, Project{
+		Code: "P1", Name: "案件", OrderAmount: &order, StartDate: "2026-04-01", EndDate: "2026-04-30", Status: "active",
+	}, []LineWrite{{ProcessID: build.ID, StartDate: "2026-04-01", EndDate: "2026-04-30", PlannedMinutes: 4800}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines, err := st.ListProcessLines(ctx, projectID)
+	if err != nil || len(lines) != 1 {
+		t.Fatalf("lines: %+v %v", lines, err)
+	}
+	if _, err := st.CreateAssignment(ctx, AssignmentWrite{
+		ProjectProcessID: lines[0].ID, PersonID: person.ID, RoleID: pg.ID,
+		StartDate: "2026-04-01", EndDate: "2026-04-30", RateKind: RateKindHourly, PlannedCostYen: 0,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	assignments, err := st.ListAssignmentsByProject(ctx, projectID)
+	if err != nil || len(assignments) != 1 {
+		t.Fatal(err)
+	}
+	if err := st.ReplaceTasksByProcess(ctx, projectID, map[string][]TaskWrite{
+		build.ID: {{Name: "画面", PlannedMinutes: 240}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	tasks, err := st.ListTasksByProject(ctx, projectID)
+	if err != nil || len(tasks) != 1 {
+		t.Fatalf("tasks: %+v %v", tasks, err)
+	}
+	if err := st.SaveDay(ctx, []DayCell{
+		{AssignmentID: assignments[0].ID, TaskID: tasks[0].ID, WorkDate: "2026-04-02", Minutes: 120},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SaveProject(ctx, Project{
+		ID: projectID, Code: "P1", Name: "案件", OrderAmount: &order,
+		StartDate: "2026-04-01", EndDate: "2026-04-30", Status: "closed",
+	}, []LineWrite{{
+		ProcessID: build.ID, StartDate: "2026-04-01", EndDate: "2026-04-30", PlannedMinutes: 4800,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+
+	entries, err := st.ListPersonActualEntries(ctx, person.ID, "2026-04-01", "2026-05-01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("entries = %+v", entries)
+	}
+	if entries[0].ProjectCode != "P1" || entries[0].TaskName != "画面" || entries[0].Minutes != 120 {
+		t.Fatalf("entry = %+v", entries[0])
+	}
+	open, err := st.ListPersonOpenAssignments(ctx, person.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(open) != 0 {
+		t.Fatalf("closed project should hide open assignments: %+v", open)
+	}
+}
+
 func isInUse(err error) bool {
 	return err != nil && (err == ErrInUse || (func() bool { _, ok := err.(*InUseError); return ok })())
 }

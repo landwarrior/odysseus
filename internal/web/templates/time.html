@@ -88,6 +88,14 @@
     {{end}}
   </p>
   {{end}}
+
+  {{if .CanExport}}
+  <section class="time-export">
+    <h2>Excel出力</h2>
+    <p class="note">表示日が含まれる月（{{.ExportMonth}}）の実績を、月初から月末までの日別で出力します。シートは案件別の「サマリ」と、タスク別の「詳細」です。</p>
+    <a class="button secondary" href="/time/export?date={{.Date}}{{if .PersonID}}&amp;person={{.PersonID}}{{end}}">当月の実績をExcel出力</a>
+  </section>
+  {{end}}
 </main>
 {{template "foot" .}}
 {{end}}
