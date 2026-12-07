@@ -129,6 +129,20 @@ func TestBuildAndWriteActualMonth(t *testing.T) {
 	if font != "BIZ UDゴシック" {
 		t.Fatalf("default font = %q", font)
 	}
+	summaryProps, err := f.GetSheetProps("サマリ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	detailProps, err := f.GetSheetProps("詳細")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summaryProps.DefaultRowHeight == nil || detailProps.DefaultRowHeight == nil {
+		t.Fatalf("default row height summary=%v detail=%v", summaryProps.DefaultRowHeight, detailProps.DefaultRowHeight)
+	}
+	if *summaryProps.DefaultRowHeight != *detailProps.DefaultRowHeight {
+		t.Fatalf("default row height summary=%v detail=%v", *summaryProps.DefaultRowHeight, *detailProps.DefaultRowHeight)
+	}
 	codeW, err := f.GetColWidth("サマリ", "A")
 	if err != nil {
 		t.Fatal(err)

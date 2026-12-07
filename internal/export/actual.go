@@ -172,6 +172,11 @@ func WriteActualMonthXLSX(w io.Writer, data ActualMonth, holidays []string) erro
 	if _, err := f.NewSheet(detail); err != nil {
 		return err
 	}
+	// NewSheet は sheetFormatPr を付けない。空行が Excel 既定の 18.75 になるのを防ぐ。
+	rowH := 15.0
+	if err := f.SetSheetProps(detail, &excelize.SheetPropsOptions{DefaultRowHeight: &rowH}); err != nil {
+		return err
+	}
 
 	meta := fmt.Sprintf("人材: %s %s / 対象月: %s / 単位: 時間", data.PersonCode, data.PersonName, data.YearMonth)
 	if err := writeSummarySheet(f, summary, meta, data, redStyle, holidaySet); err != nil {
