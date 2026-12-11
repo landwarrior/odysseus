@@ -134,6 +134,19 @@ func replaceTasksTx(ctx context.Context, tx *db.Tx, projectID string, tasksByPro
 				continue
 			}
 			// time_entry.task_id は ON DELETE CASCADE なので、消すと実績も黙って消える。実績があれば止める。
+			// PostgreSQL では、数える前にタスク行を FOR UPDATE で押さえる。実績の INSERT は外部キーの確認で
+			// 同じ行に KEY SHARE ロックを取るので、数えたあと消すまでの間に実績が入り込むことはない。
+			// SQLite は接続が1本で、書き込みは順番に1つずつ進むので不要。
+			if tx.Driver() == "postgres" {
+				var id string
+				err := tx.QueryRow(ctx, `SELECT id FROM project_task WHERE id = ? FOR UPDATE`, ex.ID).Scan(&id)
+				if errors.Is(err, sql.ErrNoRows) {
+					continue // 別の保存で既に消えている
+				}
+				if err != nil {
+					return err
+				}
+			}
 			var n int
 			if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM time_entry WHERE task_id = ?`, ex.ID).Scan(&n); err != nil {
 				return err

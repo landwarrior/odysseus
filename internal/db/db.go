@@ -145,6 +145,10 @@ func (t *Tx) QueryRow(ctx context.Context, query string, args ...any) *sql.Row {
 	return t.tx.QueryRowContext(ctx, Rebind(t.driver, query), args...)
 }
 
+// Driver は t の接続先の製品名（"sqlite" または "postgres"）を返します。
+// 行ロック（FOR UPDATE）のように、製品ごとに書き方が違う SQL を選ぶときに使います。
+func (t *Tx) Driver() string { return t.driver }
+
 // Commit はトランザクション中の変更を確定します。
 func (t *Tx) Commit() error { return t.tx.Commit() }
 
