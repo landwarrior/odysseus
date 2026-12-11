@@ -203,11 +203,19 @@ func noCacheFileServer(root http.FileSystem) http.Handler {
 	})
 }
 
-// secure は next の前に、内容の種類をブラウザが誤認しないためのヘッダを付けます。
+// contentSecurityPolicy は画面に許す読み込み先です。
+// スクリプトとスタイルは /static のファイルだけで、HTML 内の <script> や onclick 属性、style 属性は動きません。
+// CSS の data: の SVG アイコンのため、画像だけ data: を許します。frame-ancestors で他サイトへの埋め込みを禁じます。
+const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
+	"object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+
+// secure は next の前に、内容の種類の誤認、他サイトへの埋め込み、想定外のスクリプトを防ぐヘッダを付けます。
 func secure(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Content-Security-Policy", contentSecurityPolicy)
 		next.ServeHTTP(w, r)
 	})
 }

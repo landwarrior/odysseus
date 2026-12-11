@@ -11,14 +11,14 @@
       <div class="time-date-group">
         <a class="button secondary time-date-nav" href="/time?date={{.PrevDate}}{{if .PersonID}}&amp;person={{.PersonID}}{{end}}">前日</a>
         <label class="field time-date-field">
-          <input type="date" name="date" value="{{.Date}}" required onchange="this.form.submit()">
+          <input type="date" name="date" value="{{.Date}}" required data-autosubmit>
           <span class="field-label">日付</span>
         </label>
         <a class="button secondary time-date-nav" href="/time?date={{.NextDate}}{{if .PersonID}}&amp;person={{.PersonID}}{{end}}">翌日</a>
       </div>
       {{if .CanPickPerson}}
       <label class="field time-person-field">
-        <select name="person" onchange="this.form.submit()">
+        <select name="person" data-autosubmit>
           {{range .People}}
           <option value="{{.ID}}" {{if eq .ID $.PersonID}}selected{{end}}>{{.Code}} {{.Name}}</option>
           {{end}}

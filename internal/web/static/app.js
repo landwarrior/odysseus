@@ -139,6 +139,46 @@
     });
   }
 
+  // data-confirm のフォームは、送信前に確認を出します。CSP でインラインの onsubmit を使えないためです。
+  document.addEventListener("submit", function (event) {
+    var form = event.target;
+    var message = form && form.getAttribute ? form.getAttribute("data-confirm") : null;
+    if (message && !window.confirm(message)) {
+      event.preventDefault();
+    }
+  });
+
+  // data-autosubmit の入力は、値を変えたらそのフォームを送ります。
+  document.addEventListener("change", function (event) {
+    var el = event.target;
+    if (el && el.hasAttribute && el.hasAttribute("data-autosubmit") && el.form) {
+      el.form.submit();
+    }
+  });
+
+  // 工程マスタの背景色を選び直したら、見本の色を変えます。
+  document.addEventListener("change", function (event) {
+    var select = event.target;
+    if (!select || !select.matches || !select.matches(".phase-color-cell select[name='color']")) {
+      return;
+    }
+    var sample = select.closest(".phase-color-cell").querySelector(".color-sample");
+    if (sample) {
+      sample.className = "color-sample color-" + select.value;
+    }
+  });
+
+  // 開いている説明（details.help）は、その外を押したら閉じます。
+  document.addEventListener("click", function (event) {
+    document.querySelectorAll("details.help[open]").forEach(function (help) {
+      if (help.contains(event.target)) return;
+      var field = help.closest("label.field");
+      var tip = field && field.querySelector(":scope > .help-tip");
+      if (tip && tip.contains(event.target)) return;
+      help.removeAttribute("open");
+    });
+  });
+
   setupHeaderMenus();
   setupThemePicker();
 })();

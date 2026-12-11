@@ -31,7 +31,7 @@
         </form>
         <div class="button-pair">
           <button type="submit" form="holiday-{{.Date}}" class="primary">更新</button>
-          <form method="post" action="/holidays/{{.Date}}/delete" onsubmit="return confirm('削除しますか？')">
+          <form method="post" action="/holidays/{{.Date}}/delete" data-confirm="削除しますか？">
             <input type="hidden" name="csrf" value="{{$.CSRF}}">
             <button type="submit" class="danger">削除</button>
           </form>
