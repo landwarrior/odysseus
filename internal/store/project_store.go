@@ -39,6 +39,44 @@ func (s *Store) SaveProject(ctx context.Context, project Project, lines []LineWr
 		return "", err
 	}
 	defer func() { _ = tx.Rollback() }()
+	id, err := saveProjectTx(ctx, tx, project, lines)
+	if err != nil {
+		return "", err
+	}
+	if err := tx.Commit(); err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+// SaveProjectAll は案件、工程明細、タスク、責任者を1つのトランザクションで保存します。
+// project と lines は SaveProject、tasksByProcess は ReplaceTasksByProcess、managerIDs は ReplaceProjectManagers と同じ意味です。
+// どこかで失敗したら全部戻します。戻り値は案件 ID です。
+func (s *Store) SaveProjectAll(ctx context.Context, project Project, lines []LineWrite, tasksByProcess map[string][]TaskWrite, managerIDs []string) (string, error) {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = tx.Rollback() }()
+	id, err := saveProjectTx(ctx, tx, project, lines)
+	if err != nil {
+		return "", err
+	}
+	if err := replaceTasksTx(ctx, tx, id, tasksByProcess); err != nil {
+		return "", err
+	}
+	if err := replaceManagersTx(ctx, tx, id, managerIDs); err != nil {
+		return "", err
+	}
+	if err := tx.Commit(); err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+// saveProjectTx は SaveProject の中身を、呼び出し側のトランザクション tx で行います。
+func saveProjectTx(ctx context.Context, tx *db.Tx, project Project, lines []LineWrite) (string, error) {
+	var err error
 	stamp := now()
 	if project.ID == "" {
 		project.ID = newID()
@@ -103,9 +141,6 @@ func (s *Store) SaveProject(ctx context.Context, project Project, lines []LineWr
 		if _, err := tx.Exec(ctx, `DELETE FROM project_process WHERE id = ?`, ex.ID); err != nil {
 			return "", err
 		}
-	}
-	if err := tx.Commit(); err != nil {
-		return "", err
 	}
 	return project.ID, nil
 }
@@ -181,6 +216,14 @@ func (s *Store) ReplaceProjectManagers(ctx context.Context, projectID string, pe
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := replaceManagersTx(ctx, tx, projectID, personIDs); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// replaceManagersTx は ReplaceProjectManagers の中身を、呼び出し側のトランザクション tx で行います。
+func replaceManagersTx(ctx context.Context, tx *db.Tx, projectID string, personIDs []string) error {
 	var n int
 	if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM project WHERE id = ?`, projectID).Scan(&n); err != nil {
 		return err
@@ -221,7 +264,7 @@ func (s *Store) ReplaceProjectManagers(ctx context.Context, projectID string, pe
 			return mapWriteErr(err)
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 // ListAssigneesOnManagedProjects は personID が責任者の完了前案件にアサインがある人材を返します。

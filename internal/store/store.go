@@ -33,6 +33,15 @@ func (e *InUseError) Error() string { return e.Name }
 // Is は target が ErrInUse のとき真を返します。errors.Is がこの判定を使います。
 func (e *InUseError) Is(target error) bool { return target == ErrInUse }
 
+// TaskInUseError は実績が付いたタスクを消そうとして止まったときに、タスク名を持たせます。
+type TaskInUseError struct{ Name string }
+
+// Error は e.Name（消せなかったタスクの名前）を返します。
+func (e *TaskInUseError) Error() string { return e.Name }
+
+// Is は target が ErrInUse のとき真を返します。
+func (e *TaskInUseError) Is(target error) bool { return target == ErrInUse }
+
 // Store は開いたデータベースへの読み書きです。
 type Store struct{ db *db.DB }
 

@@ -55,6 +55,7 @@ func (s *Store) GetTask(ctx context.Context, taskID string) (Task, error) {
 // フォームに載っていない工程のタスクは消しません。載せた工程で空なら、その工程のタスクを全部消します。
 // 名前付きタスクがある工程は、工程明細の予定分をタスク合計に揃えます。
 // タスクが無い工程の予定分は、案件保存時にタスク合計（0）として書かれた値のままです。
+// 実績が付いたタスクを消そうとすると TaskInUseError（ErrInUse）で、何も変えません。
 func (s *Store) ReplaceTasksByProcess(ctx context.Context, projectID string, tasksByProcess map[string][]TaskWrite) error {
 	if len(tasksByProcess) == 0 {
 		return nil
@@ -64,6 +65,17 @@ func (s *Store) ReplaceTasksByProcess(ctx context.Context, projectID string, tas
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := replaceTasksTx(ctx, tx, projectID, tasksByProcess); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// replaceTasksTx は ReplaceTasksByProcess の中身を、呼び出し側のトランザクション tx で行います。
+func replaceTasksTx(ctx context.Context, tx *db.Tx, projectID string, tasksByProcess map[string][]TaskWrite) error {
+	if len(tasksByProcess) == 0 {
+		return nil
+	}
 	lines, err := listLines(ctx, tx, projectID)
 	if err != nil {
 		return err
@@ -121,6 +133,14 @@ func (s *Store) ReplaceTasksByProcess(ctx context.Context, projectID string, tas
 			if kept[ex.ID] {
 				continue
 			}
+			// time_entry.task_id は ON DELETE CASCADE なので、消すと実績も黙って消える。実績があれば止める。
+			var n int
+			if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM time_entry WHERE task_id = ?`, ex.ID).Scan(&n); err != nil {
+				return err
+			}
+			if n > 0 {
+				return &TaskInUseError{Name: ex.Name}
+			}
 			if _, err := tx.Exec(ctx, `DELETE FROM project_task WHERE id = ?`, ex.ID); err != nil {
 				return err
 			}
@@ -135,7 +155,7 @@ func (s *Store) ReplaceTasksByProcess(ctx context.Context, projectID string, tas
 			}
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 // ListAllocationsByProcesses は projectProcessIDs の工程旬割当をすべて返します。
