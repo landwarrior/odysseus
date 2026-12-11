@@ -244,13 +244,56 @@ func (s *Server) requireLogin(next http.HandlerFunc) http.HandlerFunc {
 			http.Redirect(w, r, "/password", http.StatusSeeOther)
 			return
 		}
-		if r.URL.Path != "/logout" {
-			s.writeSession(w, me.ID, me.SessionVersion, sess.CSRF)
-		}
 		ctx := context.WithValue(r.Context(), ctxPerson, me)
 		ctx = context.WithValue(ctx, ctxSession, sess)
-		next(w, r.WithContext(ctx))
+		next(&sessionRefresher{ResponseWriter: w, s: s, ctx: r.Context(), sess: sess}, r.WithContext(ctx))
 	}
+}
+
+// sessionRefresher は、応答のヘッダを送る直前にログインクッキーを書き直して有効期限を延ばします。
+// リクエストの始めに書くと、パスワード変更やログアウトと同時に走っていた別のリクエストが、
+// 読み始めた時点の古い世代のクッキーで新しいクッキーを上書きし、ログインが切れることがあります。
+// そのため送る直前にログイン世代を読み直し、途中で変わっていれば書きません。
+type sessionRefresher struct {
+	http.ResponseWriter
+	s       *Server
+	ctx     context.Context
+	sess    session
+	checked bool
+}
+
+// WriteHeader は code を送る前に、ログインクッキーを書き直します。
+func (w *sessionRefresher) WriteHeader(code int) {
+	w.refresh()
+	w.ResponseWriter.WriteHeader(code)
+}
+
+// Write は b を送る前に、ログインクッキーを書き直します。
+func (w *sessionRefresher) Write(b []byte) (int, error) {
+	w.refresh()
+	return w.ResponseWriter.Write(b)
+}
+
+// Unwrap は http.ResponseController が元の ResponseWriter に届くようにします。
+func (w *sessionRefresher) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// refresh は1回だけ、ログイン世代が変わっていなければクッキーを書き直します。
+// ハンドラが自分でログインクッキーを書いた（パスワード変更やログアウト）ときは何もしません。
+func (w *sessionRefresher) refresh() {
+	if w.checked {
+		return
+	}
+	w.checked = true
+	for _, c := range w.Header().Values("Set-Cookie") {
+		if strings.HasPrefix(c, "odysseus_session=") {
+			return
+		}
+	}
+	me, err := w.s.store.GetPerson(w.ctx, w.sess.PersonID)
+	if err != nil || !me.Active || me.SessionVersion != w.sess.Ver {
+		return
+	}
+	w.s.writeSession(w.ResponseWriter, me.ID, me.SessionVersion, w.sess.CSRF)
 }
 
 // requireAdmin は next の前に、ログインと管理者であることを確認します。
@@ -342,13 +385,16 @@ func (s *Server) current(r *http.Request) (*store.Person, session, bool) {
 	return &me, sess, true
 }
 
+// sessionTTL はログインクッキーの有効期間です。画面を操作するたびに、そこから数え直します。
+const sessionTTL = 12 * time.Hour
+
 // writeSession は personID のログインを w のクッキーに書きます。version は人材のログイン世代です。
-// csrf が空なら新しい照合トークンを作ります。有効期限は 12 時間です。
+// csrf が空なら新しい照合トークンを作ります。有効期限は sessionTTL です。
 func (s *Server) writeSession(w http.ResponseWriter, personID string, version int64, csrf string) {
 	if csrf == "" {
 		csrf = newToken()
 	}
-	raw, err := json.Marshal(session{PersonID: personID, Ver: version, CSRF: csrf, Exp: time.Now().Add(12 * time.Hour).Unix()})
+	raw, err := json.Marshal(session{PersonID: personID, Ver: version, CSRF: csrf, Exp: time.Now().Add(sessionTTL).Unix()})
 	if err != nil {
 		return
 	}
@@ -357,7 +403,7 @@ func (s *Server) writeSession(w http.ResponseWriter, personID string, version in
 	value := base64.RawURLEncoding.EncodeToString(raw) + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 	http.SetCookie(w, &http.Cookie{
 		Name: "odysseus_session", Value: value, Path: "/", HttpOnly: true,
-		SameSite: http.SameSiteLaxMode, MaxAge: 12 * 3600,
+		SameSite: http.SameSiteLaxMode, MaxAge: int(sessionTTL / time.Second),
 	})
 }
 

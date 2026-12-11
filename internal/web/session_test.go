@@ -17,6 +17,15 @@ import (
 // newSessionTestServer は初期管理者のパスワードを adminpass1 に変えた状態のサーバを返します。
 func newSessionTestServer(t *testing.T) (*httptest.Server, *store.Store) {
 	t.Helper()
+	srv, st := newSessionTestApp(t)
+	ts := httptest.NewServer(srv.Handler())
+	t.Cleanup(ts.Close)
+	return ts, st
+}
+
+// newSessionTestApp は newSessionTestServer と同じ状態の画面サーバを、待ち受けを始めずに返します。
+func newSessionTestApp(t *testing.T) (*Server, *store.Store) {
+	t.Helper()
 	ctx := context.Background()
 	dir := t.TempDir()
 	database, err := db.Open("sqlite", filepath.Join(dir, "t.db"))
@@ -45,9 +54,7 @@ func newSessionTestServer(t *testing.T) (*httptest.Server, *store.Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ts := httptest.NewServer(srv.Handler())
-	t.Cleanup(ts.Close)
-	return ts, st
+	return srv, st
 }
 
 // sessionCookie は c が今持っているログインクッキーの写しです。盗まれたクッキーの再利用を試すのに使います。
@@ -111,5 +118,53 @@ func TestPasswordChangeRevokesOtherCookies(t *testing.T) {
 	// 変更したブラウザは新しい世代のクッキーで使い続けられる。
 	if status, _ := homeStatus(t, ts.URL, sessionCookie(t, first)); status != http.StatusOK {
 		t.Fatalf("changing browser after password change: %d", status)
+	}
+}
+
+// sessionCookieSet は rec の応答がログインクッキーを書いたかを返します。
+func sessionCookieSet(rec *httptest.ResponseRecorder) bool {
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == "odysseus_session" {
+			return true
+		}
+	}
+	return false
+}
+
+func TestInFlightRequestDoesNotRestoreOldCookie(t *testing.T) {
+	srv, st := newSessionTestApp(t)
+	ts := httptest.NewServer(srv.Handler())
+	t.Cleanup(ts.Close)
+	admin := newClient(t, ts.URL)
+	admin.submit(t, "/login", url.Values{"code": {"admin"}, "password": {"adminpass1"}})
+	old := sessionCookie(t, admin)
+
+	// 古いクッキーで始まったリクエストの途中で、別の画面のログアウトやパスワード変更により世代が上がった状況。
+	// この応答が古い世代のクッキーを書くと、あとから届いて新しいクッキーを上書きしてしまう。
+	revokeMidway := srv.requireLogin(func(w http.ResponseWriter, r *http.Request) {
+		if err := st.RevokeSessions(r.Context(), personFrom(r).ID); err != nil {
+			t.Error(err)
+		}
+		w.Write([]byte("ok"))
+	})
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.AddCookie(old)
+	rec := httptest.NewRecorder()
+	revokeMidway(rec, req)
+	if sessionCookieSet(rec) {
+		t.Fatal("old-generation cookie was written after the generation changed")
+	}
+
+	// 世代が変わらなければ、これまでどおり書き直して有効期限を延ばす。
+	admin.submit(t, "/login", url.Values{"code": {"admin"}, "password": {"adminpass1"}})
+	plain := srv.requireLogin(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("ok"))
+	})
+	req = httptest.NewRequest(http.MethodGet, "/", nil)
+	req.AddCookie(sessionCookie(t, admin))
+	rec = httptest.NewRecorder()
+	plain(rec, req)
+	if !sessionCookieSet(rec) {
+		t.Fatal("cookie was not refreshed")
 	}
 }
