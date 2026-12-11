@@ -50,7 +50,7 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 		s.render(w, http.StatusBadRequest, "login", page)
 		return
 	}
-	s.writeSession(w, auth.ID, "")
+	s.writeSession(w, auth.ID, auth.SessionVersion, "")
 	if auth.MustChangePassword {
 		http.Redirect(w, r, "/password", http.StatusSeeOther)
 		return
@@ -59,7 +59,12 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleLogout はセッションを消してログイン画面へ戻します。
+// ログインの世代を進めるので、同じ人の発行済みクッキーは（他のブラウザの分も）すべて使えなくなります。
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if err := s.store.RevokeSessions(r.Context(), personFrom(r).ID); err != nil {
+		s.fail(w, err)
+		return
+	}
 	s.clearSession(w)
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }
@@ -104,5 +109,12 @@ func (s *Server) handlePasswordPost(w http.ResponseWriter, r *http.Request) {
 	if me.MustChangePassword {
 		_ = os.Remove(filepath.Join(s.cfg.DataDir, "initial-admin.txt"))
 	}
+	// 変更でログインの世代が進み、他のブラウザのクッキーは使えなくなる。このブラウザには新しい世代で出し直す。
+	updated, err := s.store.GetPerson(r.Context(), me.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.writeSession(w, updated.ID, updated.SessionVersion, "")
 	s.redirect(w, r, "/", "パスワードを変更しました。")
 }

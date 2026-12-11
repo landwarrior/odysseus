@@ -50,6 +50,7 @@ func New(database *db.DB) *Store { return &Store{db: database} }
 
 // Person はログインも兼ねる人材です。パスワードそのものは持ちません。
 // Name は姓、NameKana は名です。Theme は light または dark です。
+// SessionVersion はログインの世代で、クッキーの値と違えばそのクッキーは使えません。
 type Person struct {
 	ID                 string
 	Code               string
@@ -61,6 +62,7 @@ type Person struct {
 	Remarks            string
 	MustChangePassword bool
 	Theme              string
+	SessionVersion     int64
 }
 
 // FullName は姓と名を空白でつないだ表示名です。名が空なら姓だけです。
@@ -373,9 +375,9 @@ func (s *Store) GetPersonByCode(ctx context.Context, code string) (PersonAuth, e
 	var admin, active, must int
 	var manager int
 	err := s.db.QueryRow(ctx, `
-		SELECT id, code, name, name_kana, is_admin, is_manager, active, remarks, must_change_password, theme, password_hash
+		SELECT id, code, name, name_kana, is_admin, is_manager, active, remarks, must_change_password, theme, session_version, password_hash
 		FROM person WHERE code = ?`, code).Scan(
-		&p.ID, &p.Code, &p.Name, &p.NameKana, &admin, &manager, &active, &p.Remarks, &must, &p.Theme, &p.PasswordHash)
+		&p.ID, &p.Code, &p.Name, &p.NameKana, &admin, &manager, &active, &p.Remarks, &must, &p.Theme, &p.SessionVersion, &p.PasswordHash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return PersonAuth{}, ErrNotFound
 	}
@@ -469,7 +471,7 @@ func (s *Store) UpdatePerson(ctx context.Context, personID string, in NewPerson)
 		_, err = tx.Exec(ctx, `
 			UPDATE person
 			SET code = ?, name = ?, name_kana = ?, is_admin = ?, is_manager = ?, active = ?, remarks = ?,
-				password_hash = ?, must_change_password = 1, updated_at = ?
+				password_hash = ?, must_change_password = 1, session_version = session_version + 1, updated_at = ?
 			WHERE id = ?`,
 			in.Code, in.Name, in.NameKana, bint(in.IsAdmin), bint(in.IsManager), bint(in.Active), in.Remarks, string(hash), stamp, personID)
 	}
@@ -497,13 +499,16 @@ func (s *Store) UpdateTheme(ctx context.Context, personID, theme string) error {
 }
 
 // UpdatePassword は personID のパスワードを password に変え、変更必須を解除します。
+// ログインの世代も進めるので、それまでのクッキーは使えなくなります。
 func (s *Store) UpdatePassword(ctx context.Context, personID, password string) error {
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
 		return err
 	}
 	res, err := s.db.Exec(ctx, `
-		UPDATE person SET password_hash = ?, must_change_password = 0, updated_at = ? WHERE id = ?`,
+		UPDATE person
+		SET password_hash = ?, must_change_password = 0, session_version = session_version + 1, updated_at = ?
+		WHERE id = ?`,
 		string(hash), now(), personID)
 	if err != nil {
 		return err
@@ -880,7 +885,18 @@ func (s *Store) FindHourly(ctx context.Context, personID, roleID, date string) (
 	return *rate.HourlyYen, true, nil
 }
 
-const personSelect = `SELECT id, code, name, name_kana, is_admin, is_manager, active, remarks, must_change_password, theme FROM person`
+// RevokeSessions は personID のログインの世代を進め、発行済みのクッキーをすべて使えなくします。
+func (s *Store) RevokeSessions(ctx context.Context, personID string) error {
+	res, err := s.db.Exec(ctx, `
+		UPDATE person SET session_version = session_version + 1, updated_at = ? WHERE id = ?`,
+		now(), personID)
+	if err != nil {
+		return err
+	}
+	return missing(res)
+}
+
+const personSelect = `SELECT id, code, name, name_kana, is_admin, is_manager, active, remarks, must_change_password, theme, session_version FROM person`
 
 // scanner は、1行を列の値へ読み込むものです。*sql.Row と *sql.Rows の両方が満たします。
 type scanner interface{ Scan(dest ...any) error }
@@ -889,7 +905,7 @@ type scanner interface{ Scan(dest ...any) error }
 func scanPerson(row scanner) (Person, error) {
 	var p Person
 	var admin, manager, active, must int
-	err := row.Scan(&p.ID, &p.Code, &p.Name, &p.NameKana, &admin, &manager, &active, &p.Remarks, &must, &p.Theme)
+	err := row.Scan(&p.ID, &p.Code, &p.Name, &p.NameKana, &admin, &manager, &active, &p.Remarks, &must, &p.Theme, &p.SessionVersion)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Person{}, ErrNotFound
 	}

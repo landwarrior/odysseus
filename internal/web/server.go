@@ -58,8 +58,10 @@ type base struct {
 }
 
 // session はログインクッキーの中身です。CSRF はフォーム改ざんの照合に使います。
+// Ver は発行時の人材のログイン世代です。人材側の世代が進んでいたら、このクッキーは使えません。
 type session struct {
 	PersonID string `json:"pid"`
+	Ver      int64  `json:"ver"`
 	CSRF     string `json:"csrf"`
 	Exp      int64  `json:"exp"`
 }
@@ -226,7 +228,7 @@ func (s *Server) requireLogin(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		if r.URL.Path != "/logout" {
-			s.writeSession(w, me.ID, sess.CSRF)
+			s.writeSession(w, me.ID, me.SessionVersion, sess.CSRF)
 		}
 		ctx := context.WithValue(r.Context(), ctxPerson, me)
 		ctx = context.WithValue(ctx, ctxSession, sess)
@@ -306,7 +308,7 @@ func sessionFrom(r *http.Request) session {
 }
 
 // current は r のクッキーから利用者とセッションを復元します。
-// クッキーが無効、期限切れ、利用者が無効なら false です。
+// クッキーが無効、期限切れ、ログイン世代が古い（ログアウトやパスワード変更の前に発行した）、利用者が無効なら false です。
 func (s *Server) current(r *http.Request) (*store.Person, session, bool) {
 	c, err := r.Cookie("odysseus_session")
 	if err != nil {
@@ -317,19 +319,19 @@ func (s *Server) current(r *http.Request) (*store.Person, session, bool) {
 		return nil, session{}, false
 	}
 	me, err := s.store.GetPerson(r.Context(), sess.PersonID)
-	if err != nil || !me.Active {
+	if err != nil || !me.Active || me.SessionVersion != sess.Ver {
 		return nil, session{}, false
 	}
 	return &me, sess, true
 }
 
-// writeSession は personID のログインを w のクッキーに書きます。
+// writeSession は personID のログインを w のクッキーに書きます。version は人材のログイン世代です。
 // csrf が空なら新しい照合トークンを作ります。有効期限は 12 時間です。
-func (s *Server) writeSession(w http.ResponseWriter, personID, csrf string) {
+func (s *Server) writeSession(w http.ResponseWriter, personID string, version int64, csrf string) {
 	if csrf == "" {
 		csrf = newToken()
 	}
-	raw, err := json.Marshal(session{PersonID: personID, CSRF: csrf, Exp: time.Now().Add(12 * time.Hour).Unix()})
+	raw, err := json.Marshal(session{PersonID: personID, Ver: version, CSRF: csrf, Exp: time.Now().Add(12 * time.Hour).Unix()})
 	if err != nil {
 		return
 	}
