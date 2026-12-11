@@ -29,6 +29,8 @@ import (
 	"odysseus/internal/calc"
 	"odysseus/internal/config"
 	"odysseus/internal/store"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 //go:embed templates static
@@ -36,12 +38,15 @@ var assets embed.FS
 
 // Server は画面の描画と、ログイン状態の確認を持っています。
 // Dev のときは funcs と webDir から、リクエストごとにテンプレートを読み直します。
+// logins はログイン失敗の回数、dummyHash は存在しないユーザーコードでも照合の時間を揃えるためのハッシュです。
 type Server struct {
-	store  *store.Store
-	cfg    config.Config
-	tmpl   *template.Template
-	funcs  template.FuncMap
-	webDir string
+	store     *store.Store
+	cfg       config.Config
+	tmpl      *template.Template
+	funcs     template.FuncMap
+	webDir    string
+	logins    *loginLimiter
+	dummyHash []byte
 }
 
 // base はどの画面にも共通の見出し、CSRF トークン、通知、ログイン利用者です。
@@ -99,7 +104,11 @@ func NewServer(st *store.Store, cfg config.Config) (*Server, error) {
 			return s
 		},
 	}
-	s := &Server{store: st, cfg: cfg, funcs: funcs}
+	dummyHash, err := bcrypt.GenerateFromPassword([]byte(newToken()), bcrypt.DefaultCost)
+	if err != nil {
+		return nil, err
+	}
+	s := &Server{store: st, cfg: cfg, funcs: funcs, logins: newLoginLimiter(), dummyHash: dummyHash}
 	if cfg.Dev {
 		s.webDir = cfg.WebDir
 		if _, err := s.loadTemplates(); err != nil {
