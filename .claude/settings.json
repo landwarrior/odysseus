@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(go run golang.org/x/vuln/cmd/govulncheck@latest ./...)"
+    ]
+  }
+}

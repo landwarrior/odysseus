@@ -29,6 +29,8 @@ import (
 	"odysseus/internal/calc"
 	"odysseus/internal/config"
 	"odysseus/internal/store"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 //go:embed templates static
@@ -36,12 +38,15 @@ var assets embed.FS
 
 // Server は画面の描画と、ログイン状態の確認を持っています。
 // Dev のときは funcs と webDir から、リクエストごとにテンプレートを読み直します。
+// logins はログイン失敗の回数、dummyHash は存在しないユーザーコードでも照合の時間を揃えるためのハッシュです。
 type Server struct {
-	store  *store.Store
-	cfg    config.Config
-	tmpl   *template.Template
-	funcs  template.FuncMap
-	webDir string
+	store     *store.Store
+	cfg       config.Config
+	tmpl      *template.Template
+	funcs     template.FuncMap
+	webDir    string
+	logins    *loginLimiter
+	dummyHash []byte
 }
 
 // base はどの画面にも共通の見出し、CSRF トークン、通知、ログイン利用者です。
@@ -58,8 +63,10 @@ type base struct {
 }
 
 // session はログインクッキーの中身です。CSRF はフォーム改ざんの照合に使います。
+// Ver は発行時の人材のログイン世代です。人材側の世代が進んでいたら、このクッキーは使えません。
 type session struct {
 	PersonID string `json:"pid"`
+	Ver      int64  `json:"ver"`
 	CSRF     string `json:"csrf"`
 	Exp      int64  `json:"exp"`
 }
@@ -97,7 +104,11 @@ func NewServer(st *store.Store, cfg config.Config) (*Server, error) {
 			return s
 		},
 	}
-	s := &Server{store: st, cfg: cfg, funcs: funcs}
+	dummyHash, err := bcrypt.GenerateFromPassword([]byte(newToken()), bcrypt.DefaultCost)
+	if err != nil {
+		return nil, err
+	}
+	s := &Server{store: st, cfg: cfg, funcs: funcs, logins: newLoginLimiter(), dummyHash: dummyHash}
 	if cfg.Dev {
 		s.webDir = cfg.WebDir
 		if _, err := s.loadTemplates(); err != nil {
@@ -192,11 +203,19 @@ func noCacheFileServer(root http.FileSystem) http.Handler {
 	})
 }
 
-// secure は next の前に、内容の種類をブラウザが誤認しないためのヘッダを付けます。
+// contentSecurityPolicy は画面に許す読み込み先です。
+// スクリプトとスタイルは /static のファイルだけで、HTML 内の <script> や onclick 属性、style 属性は動きません。
+// CSS の data: の SVG アイコンのため、画像だけ data: を許します。frame-ancestors で他サイトへの埋め込みを禁じます。
+const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
+	"object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+
+// secure は next の前に、内容の種類の誤認、他サイトへの埋め込み、想定外のスクリプトを防ぐヘッダを付けます。
 func secure(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Content-Security-Policy", contentSecurityPolicy)
 		next.ServeHTTP(w, r)
 	})
 }
@@ -225,13 +244,56 @@ func (s *Server) requireLogin(next http.HandlerFunc) http.HandlerFunc {
 			http.Redirect(w, r, "/password", http.StatusSeeOther)
 			return
 		}
-		if r.URL.Path != "/logout" {
-			s.writeSession(w, me.ID, sess.CSRF)
-		}
 		ctx := context.WithValue(r.Context(), ctxPerson, me)
 		ctx = context.WithValue(ctx, ctxSession, sess)
-		next(w, r.WithContext(ctx))
+		next(&sessionRefresher{ResponseWriter: w, s: s, ctx: r.Context(), sess: sess}, r.WithContext(ctx))
 	}
+}
+
+// sessionRefresher は、応答のヘッダを送る直前にログインクッキーを書き直して有効期限を延ばします。
+// リクエストの始めに書くと、パスワード変更やログアウトと同時に走っていた別のリクエストが、
+// 読み始めた時点の古い世代のクッキーで新しいクッキーを上書きし、ログインが切れることがあります。
+// そのため送る直前にログイン世代を読み直し、途中で変わっていれば書きません。
+type sessionRefresher struct {
+	http.ResponseWriter
+	s       *Server
+	ctx     context.Context
+	sess    session
+	checked bool
+}
+
+// WriteHeader は code を送る前に、ログインクッキーを書き直します。
+func (w *sessionRefresher) WriteHeader(code int) {
+	w.refresh()
+	w.ResponseWriter.WriteHeader(code)
+}
+
+// Write は b を送る前に、ログインクッキーを書き直します。
+func (w *sessionRefresher) Write(b []byte) (int, error) {
+	w.refresh()
+	return w.ResponseWriter.Write(b)
+}
+
+// Unwrap は http.ResponseController が元の ResponseWriter に届くようにします。
+func (w *sessionRefresher) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// refresh は1回だけ、ログイン世代が変わっていなければクッキーを書き直します。
+// ハンドラが自分でログインクッキーを書いた（パスワード変更やログアウト）ときは何もしません。
+func (w *sessionRefresher) refresh() {
+	if w.checked {
+		return
+	}
+	w.checked = true
+	for _, c := range w.Header().Values("Set-Cookie") {
+		if strings.HasPrefix(c, "odysseus_session=") {
+			return
+		}
+	}
+	me, err := w.s.store.GetPerson(w.ctx, w.sess.PersonID)
+	if err != nil || !me.Active || me.SessionVersion != w.sess.Ver {
+		return
+	}
+	w.s.writeSession(w.ResponseWriter, me.ID, me.SessionVersion, w.sess.CSRF)
 }
 
 // requireAdmin は next の前に、ログインと管理者であることを確認します。
@@ -306,7 +368,7 @@ func sessionFrom(r *http.Request) session {
 }
 
 // current は r のクッキーから利用者とセッションを復元します。
-// クッキーが無効、期限切れ、利用者が無効なら false です。
+// クッキーが無効、期限切れ、ログイン世代が古い（ログアウトやパスワード変更の前に発行した）、利用者が無効なら false です。
 func (s *Server) current(r *http.Request) (*store.Person, session, bool) {
 	c, err := r.Cookie("odysseus_session")
 	if err != nil {
@@ -317,19 +379,22 @@ func (s *Server) current(r *http.Request) (*store.Person, session, bool) {
 		return nil, session{}, false
 	}
 	me, err := s.store.GetPerson(r.Context(), sess.PersonID)
-	if err != nil || !me.Active {
+	if err != nil || !me.Active || me.SessionVersion != sess.Ver {
 		return nil, session{}, false
 	}
 	return &me, sess, true
 }
 
-// writeSession は personID のログインを w のクッキーに書きます。
-// csrf が空なら新しい照合トークンを作ります。有効期限は 12 時間です。
-func (s *Server) writeSession(w http.ResponseWriter, personID, csrf string) {
+// sessionTTL はログインクッキーの有効期間です。画面を操作するたびに、そこから数え直します。
+const sessionTTL = 12 * time.Hour
+
+// writeSession は personID のログインを w のクッキーに書きます。version は人材のログイン世代です。
+// csrf が空なら新しい照合トークンを作ります。有効期限は sessionTTL です。
+func (s *Server) writeSession(w http.ResponseWriter, personID string, version int64, csrf string) {
 	if csrf == "" {
 		csrf = newToken()
 	}
-	raw, err := json.Marshal(session{PersonID: personID, CSRF: csrf, Exp: time.Now().Add(12 * time.Hour).Unix()})
+	raw, err := json.Marshal(session{PersonID: personID, Ver: version, CSRF: csrf, Exp: time.Now().Add(sessionTTL).Unix()})
 	if err != nil {
 		return
 	}
@@ -338,7 +403,7 @@ func (s *Server) writeSession(w http.ResponseWriter, personID, csrf string) {
 	value := base64.RawURLEncoding.EncodeToString(raw) + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 	http.SetCookie(w, &http.Cookie{
 		Name: "odysseus_session", Value: value, Path: "/", HttpOnly: true,
-		SameSite: http.SameSiteLaxMode, MaxAge: 12 * 3600,
+		SameSite: http.SameSiteLaxMode, MaxAge: int(sessionTTL / time.Second),
 	})
 }
 

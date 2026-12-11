@@ -101,7 +101,7 @@
         </form>
         <div class="button-pair">
           <button type="submit" form="assign-{{.Assignment.ID}}" class="primary">保存</button>
-          <form method="post" action="/projects/{{$.Project.ID}}/assignments/{{.Assignment.ID}}/delete" onsubmit="return confirm('このアサインと、その実績を削除します。よろしいですか？')">
+          <form method="post" action="/projects/{{$.Project.ID}}/assignments/{{.Assignment.ID}}/delete" data-confirm="このアサインと、その実績を削除します。よろしいですか？">
             <input type="hidden" name="csrf" value="{{$.CSRF}}">
             <button type="submit" class="danger">削除</button>
           </form>

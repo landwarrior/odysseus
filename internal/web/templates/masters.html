@@ -65,17 +65,6 @@
     {{if .IsNew}}<p class="note">単価はこの画面では登録できません。人材を登録したあと、編集画面から登録してください。</p>{{end}}
     <button type="submit" class="primary">登録</button>
   </form>
-  <script>
-    document.addEventListener("click", function (event) {
-      document.querySelectorAll("details.help[open]").forEach(function (help) {
-        if (help.contains(event.target)) return;
-        var field = help.closest("label.field");
-        var tip = field && field.querySelector(":scope > .help-tip");
-        if (tip && tip.contains(event.target)) return;
-        help.removeAttribute("open");
-      });
-    });
-  </script>
   {{if not .IsNew}}
   <section class="card">
     <h2>単価</h2>
@@ -187,7 +176,7 @@
         </form>
         <div class="button-pair">
           <button type="submit" form="role-{{.ID}}" class="primary">保存</button>
-          <form method="post" action="/roles/{{.ID}}/delete" onsubmit="return confirm('この役割を削除しますか？')">
+          <form method="post" action="/roles/{{.ID}}/delete" data-confirm="この役割を削除しますか？">
             <input type="hidden" name="csrf" value="{{$.CSRF}}">
             <button type="submit" class="danger">削除</button>
           </form>
@@ -270,7 +259,7 @@
         </form>
         <div class="button-pair">
           <button type="submit" form="process-{{$p.ID}}" class="primary">保存</button>
-          <form method="post" action="/processes/{{$p.ID}}/delete" onsubmit="return confirm('この工程を削除しますか？')">
+          <form method="post" action="/processes/{{$p.ID}}/delete" data-confirm="この工程を削除しますか？">
             <input type="hidden" name="csrf" value="{{$.CSRF}}">
             <button type="submit" class="danger">削除</button>
           </form>
@@ -280,16 +269,6 @@
     </ol>
     {{end}}
   </section>
-  <script>
-    document.querySelectorAll(".phase-color-cell").forEach(function (cell) {
-      var select = cell.querySelector("select[name='color']");
-      var sample = cell.querySelector(".color-sample");
-      if (!select || !sample) return;
-      select.addEventListener("change", function () {
-        sample.className = "color-sample color-" + select.value;
-      });
-    });
-  </script>
 </main>
 {{template "foot" .}}
 {{end}}

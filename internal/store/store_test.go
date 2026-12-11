@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 
@@ -397,4 +398,126 @@ func newTestStore(t *testing.T) *Store {
 		t.Fatal(err)
 	}
 	return New(database)
+}
+
+// TestTaskWithActualsIsKept は、実績のあるタスクを消そうとすると止まり、
+// SaveProjectAll では案件の変更ごと戻ることを確かめます。
+func TestTaskWithActualsIsKept(t *testing.T) {
+	ctx := context.Background()
+	st := newTestStore(t)
+	if _, _, err := st.Seed(ctx); err != nil {
+		t.Fatal(err)
+	}
+	roles, err := st.ListRoles(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	processes, err := st.ListProcesses(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pg Role
+	var build Process
+	for _, role := range roles {
+		if role.Name == "PG" {
+			pg = role
+		}
+	}
+	for _, process := range processes {
+		if process.Name == "製造" {
+			build = process
+		}
+	}
+	person, err := st.InsertPerson(ctx, NewPerson{Code: "m01", Name: "山田", Password: "memberpass", Active: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.InsertRate(ctx, Rate{PersonID: person.ID, RoleID: pg.ID, FromDate: "2026-01-01", HourlyYen: Yen(3000)}); err != nil {
+		t.Fatal(err)
+	}
+	project := Project{Code: "P1", Name: "案件", StartDate: "2026-04-01", EndDate: "2026-04-30", Status: "active"}
+	lines := []LineWrite{{ProcessID: build.ID, StartDate: "2026-04-01", EndDate: "2026-04-30", PlannedMinutes: 480}}
+	projectID, err := st.SaveProjectAll(ctx, project, lines, map[string][]TaskWrite{
+		build.ID: {{Name: "画面", PlannedMinutes: 240}, {Name: "API", PlannedMinutes: 240}},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	project.ID = projectID
+	saved, err := st.ListProcessLines(ctx, projectID)
+	if err != nil || len(saved) != 1 {
+		t.Fatalf("lines: %+v %v", saved, err)
+	}
+	assignmentID, err := st.CreateAssignment(ctx, AssignmentWrite{
+		ProjectProcessID: saved[0].ID, PersonID: person.ID, RoleID: pg.ID,
+		StartDate: "2026-04-01", EndDate: "2026-04-30", RateKind: RateKindHourly,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tasks, err := st.ListTasksByProject(ctx, projectID)
+	if err != nil || len(tasks) != 2 {
+		t.Fatalf("tasks: %+v %v", tasks, err)
+	}
+	var screen, api Task
+	for _, task := range tasks {
+		switch task.Name {
+		case "画面":
+			screen = task
+		case "API":
+			api = task
+		}
+	}
+	if err := st.SaveDay(ctx, []DayCell{
+		{AssignmentID: assignmentID, TaskID: screen.ID, WorkDate: "2026-04-02", Minutes: 120},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 実績のある「画面」を外すと止まる。
+	err = st.ReplaceTasksByProcess(ctx, projectID, map[string][]TaskWrite{
+		build.ID: {{ID: api.ID, Name: "API", PlannedMinutes: 240}},
+	})
+	var inUse *TaskInUseError
+	if !errors.As(err, &inUse) || inUse.Name != "画面" || !errors.Is(err, ErrInUse) {
+		t.Fatalf("replace tasks err = %v", err)
+	}
+
+	// 案件名の変更と一緒でも、全部戻る。
+	renamed := project
+	renamed.Name = "改名"
+	if _, err := st.SaveProjectAll(ctx, renamed, lines, map[string][]TaskWrite{
+		build.ID: {{ID: api.ID, Name: "API", PlannedMinutes: 240}},
+	}, nil); !errors.As(err, &inUse) {
+		t.Fatalf("save all err = %v", err)
+	}
+	// 責任者に選べない人を入れたときも、全部戻る。
+	if _, err := st.SaveProjectAll(ctx, renamed, lines, nil, []string{person.ID}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("save all with bad manager err = %v", err)
+	}
+	got, err := st.GetProject(ctx, projectID)
+	if err != nil || got.Name != "案件" {
+		t.Fatalf("project = %+v %v", got, err)
+	}
+	if tasks, err := st.ListTasksByProject(ctx, projectID); err != nil || len(tasks) != 2 {
+		t.Fatalf("tasks after rollback: %+v %v", tasks, err)
+	}
+	entries, err := st.ListEntries(ctx, []string{assignmentID}, "", "")
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("entries: %+v %v", entries, err)
+	}
+
+	// 実績の無い「API」は消せる。
+	if _, err := st.SaveProjectAll(ctx, renamed, lines, map[string][]TaskWrite{
+		build.ID: {{ID: screen.ID, Name: "画面", PlannedMinutes: 240}},
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	tasks, err = st.ListTasksByProject(ctx, projectID)
+	if err != nil || len(tasks) != 1 || tasks[0].ID != screen.ID {
+		t.Fatalf("tasks after delete: %+v %v", tasks, err)
+	}
+	if got, err := st.GetProject(ctx, projectID); err != nil || got.Name != "改名" {
+		t.Fatalf("project = %+v %v", got, err)
+	}
 }

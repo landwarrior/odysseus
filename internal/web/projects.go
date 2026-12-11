@@ -75,20 +75,12 @@ func (s *Server) handleProjectCreate(w http.ResponseWriter, r *http.Request) {
 		s.renderProject(w, r, failPage, http.StatusBadRequest, msg)
 		return
 	}
-	id, err := s.store.SaveProject(r.Context(), project, lines)
+	id, err := s.store.SaveProjectAll(r.Context(), project, lines, s.projectTasks(forms), managerIDs)
 	if err != nil {
-		if errors.Is(err, store.ErrConflict) {
-			s.renderProject(w, r, failPage, http.StatusBadRequest, "このプロジェクト番号は既に使われています。")
+		if msg := projectSaveWarning(err); msg != "" {
+			s.renderProject(w, r, failPage, http.StatusBadRequest, msg)
 			return
 		}
-		s.fail(w, err)
-		return
-	}
-	if err := s.saveProjectTasks(r, id, forms); err != nil {
-		s.fail(w, err)
-		return
-	}
-	if err := s.store.ReplaceProjectManagers(r.Context(), id, managerIDs); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -167,28 +159,15 @@ func (s *Server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 		s.renderProject(w, r, page, http.StatusBadRequest, msg)
 		return
 	}
-	if _, err := s.store.SaveProject(r.Context(), project, lines); err != nil {
-		if errors.Is(err, store.ErrConflict) {
-			s.renderProject(w, r, page, http.StatusBadRequest, "このプロジェクト番号は既に使われています。")
-			return
-		}
-		var used *store.InUseError
-		if errors.As(err, &used) {
-			s.renderProject(w, r, page, http.StatusBadRequest, used.Name+" はアサインがあるため外せません。先にアサインを削除してください。")
+	if _, err := s.store.SaveProjectAll(r.Context(), project, lines, s.projectTasks(forms), managerIDs); err != nil {
+		if msg := projectSaveWarning(err); msg != "" {
+			s.renderProject(w, r, page, http.StatusBadRequest, msg)
 			return
 		}
 		if errors.Is(err, store.ErrNotFound) {
 			http.Error(w, "見つかりません。", http.StatusNotFound)
 			return
 		}
-		s.fail(w, err)
-		return
-	}
-	if err := s.saveProjectTasks(r, id, forms); err != nil {
-		s.fail(w, err)
-		return
-	}
-	if err := s.store.ReplaceProjectManagers(r.Context(), id, managerIDs); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -444,8 +423,9 @@ func (s *Server) lineFormsWithTasks(r *http.Request, projectID string, lines []s
 	return forms, nil
 }
 
-// saveProjectTasks は forms のタスクを projectID へ保存します。
-func (s *Server) saveProjectTasks(r *http.Request, projectID string, forms []lineForm) error {
+// projectTasks は forms の工程ごとのタスク欄を、保存用（工程マスタ ID → タスク）にまとめます。
+// タスク欄が1つも無い工程は含めず、既存のタスクをそのまま残します。
+func (s *Server) projectTasks(forms []lineForm) map[string][]store.TaskWrite {
 	byProcess := map[string][]store.TaskWrite{}
 	std := s.cfg.StandardMinutes
 	for _, form := range forms {
@@ -468,7 +448,23 @@ func (s *Server) saveProjectTasks(r *http.Request, projectID string, forms []lin
 			byProcess[form.ProcessID] = writes
 		}
 	}
-	return s.store.ReplaceTasksByProcess(r.Context(), projectID, byProcess)
+	return byProcess
+}
+
+// projectSaveWarning は案件保存の err が利用者の入力で直せるものなら、その警告文を返します。そうでなければ空です。
+func projectSaveWarning(err error) string {
+	if errors.Is(err, store.ErrConflict) {
+		return "このプロジェクト番号は既に使われています。"
+	}
+	var task *store.TaskInUseError
+	if errors.As(err, &task) {
+		return "タスク「" + task.Name + "」は実績があるため削除できません。"
+	}
+	var used *store.InUseError
+	if errors.As(err, &used) {
+		return used.Name + " はアサインがあるため外せません。先にアサインを削除してください。"
+	}
+	return ""
 }
 
 func hasNamedTask(tasks []taskForm) bool {

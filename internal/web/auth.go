@@ -31,26 +31,42 @@ func (s *Server) handleLoginGet(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleLoginPost は code と password を照合し、成功したらセッションを発行します。
+// 同じ接続元からの失敗が続くと、しばらく照合せずに断ります（loginLimiter）。
+// ユーザーコードが無いときもダミーのハッシュで照合し、応答時間からコードの有無を推測させません。
 func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<16)
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "入力が不正です。", http.StatusBadRequest)
 		return
 	}
 	code := formText(r, "code")
 	password := r.FormValue("password")
+	addr := remoteAddr(r)
 	page := loginPage{base: base{Title: "ログイン", Theme: defaultTheme}, Code: code, Hint: s.initialHint()}
+	if s.logins.blocked(addr, code) {
+		page.Warn = "ログインの失敗が続いたため、しばらくログインできません。15 分ほど待ってからやり直してください。"
+		s.render(w, http.StatusTooManyRequests, "login", page)
+		return
+	}
 	auth, err := s.store.GetPersonByCode(r.Context(), code)
-	if err != nil || bcrypt.CompareHashAndPassword([]byte(auth.PasswordHash), []byte(password)) != nil || len(password) > 72 {
+	hash := []byte(auth.PasswordHash)
+	if err != nil {
+		hash = s.dummyHash
+	}
+	matched := bcrypt.CompareHashAndPassword(hash, []byte(password)) == nil
+	if err != nil || !matched || len(password) > 72 {
+		s.logins.fail(addr, code)
 		page.Warn = "ユーザーコードまたはパスワードが違います。"
 		s.render(w, http.StatusBadRequest, "login", page)
 		return
 	}
+	s.logins.succeed(addr, code)
 	if !auth.Active {
 		page.Warn = "このユーザーは無効です。"
 		s.render(w, http.StatusBadRequest, "login", page)
 		return
 	}
-	s.writeSession(w, auth.ID, "")
+	s.writeSession(w, auth.ID, auth.SessionVersion, "")
 	if auth.MustChangePassword {
 		http.Redirect(w, r, "/password", http.StatusSeeOther)
 		return
@@ -59,7 +75,12 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleLogout はセッションを消してログイン画面へ戻します。
+// ログインの世代を進めるので、同じ人の発行済みクッキーは（他のブラウザの分も）すべて使えなくなります。
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if err := s.store.RevokeSessions(r.Context(), personFrom(r).ID); err != nil {
+		s.fail(w, err)
+		return
+	}
 	s.clearSession(w)
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }
@@ -104,5 +125,12 @@ func (s *Server) handlePasswordPost(w http.ResponseWriter, r *http.Request) {
 	if me.MustChangePassword {
 		_ = os.Remove(filepath.Join(s.cfg.DataDir, "initial-admin.txt"))
 	}
+	// 変更でログインの世代が進み、他のブラウザのクッキーは使えなくなる。このブラウザには新しい世代で出し直す。
+	updated, err := s.store.GetPerson(r.Context(), me.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.writeSession(w, updated.ID, updated.SessionVersion, "")
 	s.redirect(w, r, "/", "パスワードを変更しました。")
 }
