@@ -3,24 +3,24 @@
 {{template "nav" .}}
 <main>
   <div class="title-row">
-    <h1>人材</h1>
-    <a class="button" href="/people/new">新規作成</a>
+    <h1>{{t "people.title"}}</h1>
+    <a class="button" href="/people/new">{{t "common.new"}}</a>
   </div>
   {{template "alerts" .}}
   <div class="table-wrap">
     <table>
-      <thead><tr><th>コード</th><th>氏名</th><th>役割</th><th class="mark">管理者</th><th class="mark">責任者</th><th>状態</th><th>備考</th><th></th></tr></thead>
+      <thead><tr><th>{{t "people.code"}}</th><th>{{t "people.full_name"}}</th><th>{{t "people.role"}}</th><th class="mark">{{t "people.admin"}}</th><th class="mark">{{t "people.manager"}}</th><th>{{t "people.state"}}</th><th>{{t "common.remarks"}}</th><th></th></tr></thead>
       <tbody>
         {{range .People}}
         <tr>
           <td>{{.Code}}</td>
           <td class="person-fullname">{{.FullName}}</td>
           <td>{{.RoleName}}</td>
-          <td class="mark">{{if .IsAdmin}}<span class="mark-check" title="管理者" aria-label="管理者"></span>{{end}}</td>
-          <td class="mark">{{if .IsManager}}<span class="mark-check" title="責任者" aria-label="責任者"></span>{{end}}</td>
-          <td>{{if .Active}}有効{{else}}無効{{end}}</td>
+          <td class="mark">{{if .IsAdmin}}<span class="mark-check" title="{{t "people.admin"}}" aria-label="{{t "people.admin"}}"></span>{{end}}</td>
+          <td class="mark">{{if .IsManager}}<span class="mark-check" title="{{t "people.manager"}}" aria-label="{{t "people.manager"}}"></span>{{end}}</td>
+          <td>{{if .Active}}{{t "common.active"}}{{else}}{{t "common.inactive"}}{{end}}</td>
           <td class="clip"{{if .Remarks}} title="{{.Remarks}}"{{end}}>{{.Remarks}}</td>
-          <td><a class="button" href="/people/{{.ID}}">編集</a></td>
+          <td><a class="button" href="/people/{{.ID}}">{{t "common.edit"}}</a></td>
         </tr>
         {{end}}
       </tbody>
@@ -34,66 +34,66 @@
 {{template "head" .}}
 {{template "nav" .}}
 <main class="person-page">
-  <h1>{{if .IsNew}}人材の追加{{else}}人材の編集{{end}}</h1>
+  <h1>{{if .IsNew}}{{t "people.new_title"}}{{else}}{{t "people.edit_title"}}{{end}}</h1>
   {{template "alerts" .}}
   <form method="post" action="{{if .IsNew}}/people{{else}}/people/{{.Person.ID}}{{end}}" class="stack">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <div class="grid">
-      <label class="field"><input name="code" value="{{.Person.Code}}" placeholder=" " required><span class="field-label">ユーザーコード</span></label>
-      <label class="field"><input name="name" value="{{.Person.Name}}" placeholder=" " required autocomplete="family-name"><span class="field-label">姓</span></label>
-      <label class="field"><input name="name_kana" value="{{.Person.NameKana}}" placeholder=" " autocomplete="given-name"><span class="field-label">名</span></label>
+      <label class="field"><input name="code" value="{{.Person.Code}}" placeholder=" " required><span class="field-label">{{t "login.code"}}</span></label>
+      <label class="field"><input name="name" value="{{.Person.Name}}" placeholder=" " required autocomplete="family-name"><span class="field-label">{{t "people.family_name"}}</span></label>
+      <label class="field"><input name="name_kana" value="{{.Person.NameKana}}" placeholder=" " autocomplete="given-name"><span class="field-label">{{t "people.given_name"}}</span></label>
       <label class="field">
         <input type="password" name="password" placeholder=" " autocomplete="new-password" {{if .IsNew}}required{{end}}>
         <span class="field-label">
           <span class="label-row">
-            パスワード
+            {{t "login.password"}}
             <details class="help">
-              <summary aria-label="パスワードの説明">?</summary>
+              <summary aria-label="{{t "people.password_help"}}">?</summary>
             </details>
           </span>
         </span>
-        <p class="help-tip">{{if .IsNew}}入力したパスワードは仮パスワードです（8 文字以上）。本人が仮パスワードでログイン後、パスワード変更が必須になります。{{else}}空のままなら今のパスワードは変わりません。入力したパスワードは仮パスワードです（8 文字以上）。本人が仮パスワードでログイン後、パスワード変更が必須になります。{{end}}</p>
+        <p class="help-tip">{{if .IsNew}}{{t "people.password_tip_new"}}{{else}}{{t "people.password_tip_edit"}}{{end}}</p>
       </label>
     </div>
     <div class="inline checks">
-      <label class="check"><input type="checkbox" name="is_admin" value="1" {{if .Person.IsAdmin}}checked{{end}}>管理者</label>
-      <label class="check"><input type="checkbox" name="is_manager" value="1" {{if .Person.IsManager}}checked{{end}}>責任者</label>
-      <label class="check"><input type="checkbox" name="active" value="1" {{if .Person.Active}}checked{{end}}>有効</label>
+      <label class="check"><input type="checkbox" name="is_admin" value="1" {{if .Person.IsAdmin}}checked{{end}}>{{t "people.admin"}}</label>
+      <label class="check"><input type="checkbox" name="is_manager" value="1" {{if .Person.IsManager}}checked{{end}}>{{t "people.manager"}}</label>
+      <label class="check"><input type="checkbox" name="active" value="1" {{if .Person.Active}}checked{{end}}>{{t "common.active"}}</label>
     </div>
-    <p class="note">責任者は案件の新規作成ができ、作成した案件の責任者に自動で入ります。案件ごとの責任者候補にも載ります。マスタ（人材・役割・工程・祝日）は管理者のみです。</p>
-    <label class="field"><textarea name="remarks" rows="3" placeholder=" ">{{.Person.Remarks}}</textarea><span class="field-label">備考</span></label>
-    {{if .IsNew}}<p class="note">単価はこの画面では登録できません。人材を登録したあと、編集画面から登録してください。</p>{{end}}
-    <button type="submit" class="primary">登録</button>
+    <p class="note">{{t "people.manager_note"}}</p>
+    <label class="field"><textarea name="remarks" rows="3" placeholder=" ">{{.Person.Remarks}}</textarea><span class="field-label">{{t "common.remarks"}}</span></label>
+    {{if .IsNew}}<p class="note">{{t "people.rates_after_create"}}</p>{{end}}
+    <button type="submit" class="primary">{{t "common.register"}}</button>
   </form>
   {{if not .IsNew}}
   <section class="card">
-    <h2>単価</h2>
-    <p class="note">円 / 時は請負向け、円 / 月は準委任向けです。どちらか一方でも、両方でも登録できます。0 円も登録できます（未入力は未設定）。両方ある人材は、プロジェクトへのアサイン時にどちらで原価を見るかを選びます。</p>
-    {{if not .Rates}}<p>単価はまだありません。</p>{{end}}
+    <h2>{{t "rates.title"}}</h2>
+    <p class="note">{{t "rates.note"}}</p>
+    {{if not .Rates}}<p>{{t "rates.none"}}</p>{{end}}
     {{if .Rates}}
     <div class="rate-list">
       {{range .Rates}}
       <div class="rate-row">
         <div class="field field-display rate-role">
           <span class="field-value">{{.RoleName}}</span>
-          <span class="field-label">役割</span>
+          <span class="field-label">{{t "people.role"}}</span>
         </div>
         <div class="field field-display rate-date">
           <span class="field-value">{{.FromDate}}</span>
-          <span class="field-label">適用開始日</span>
+          <span class="field-label">{{t "rates.from_date"}}</span>
         </div>
         <div class="field field-display rate-hourly">
           <span class="field-value">{{if .HourlyYen}}{{yenp .HourlyYen}}{{else}}—{{end}}</span>
-          <span class="field-label">円 / 時</span>
+          <span class="field-label">{{t "rates.hourly"}}</span>
         </div>
         <div class="field field-display rate-monthly">
           <span class="field-value">{{if .MonthlyYen}}{{yenp .MonthlyYen}}{{else}}—{{end}}</span>
-          <span class="field-label">円 / 月</span>
+          <span class="field-label">{{t "rates.monthly"}}</span>
         </div>
         <div class="rate-actions">
           <form method="post" action="/people/{{$.Person.ID}}/rates/{{.ID}}/delete">
             <input type="hidden" name="csrf" value="{{$.CSRF}}">
-            <button type="submit" class="danger">削除</button>
+            <button type="submit" class="danger">{{t "common.delete"}}</button>
           </form>
         </div>
       </div>
@@ -106,23 +106,23 @@
         <select name="role_id" required>
           {{range .Roles}}{{if .Active}}<option value="{{.ID}}">{{.Name}}</option>{{end}}{{end}}
         </select>
-        <span class="field-label">役割</span>
+        <span class="field-label">{{t "people.role"}}</span>
       </label>
-      <label class="field rate-date"><input type="date" name="from_date" required><span class="field-label">適用開始日</span></label>
-      <label class="field rate-hourly"><input class="yen-input" name="hourly_yen" inputmode="numeric" placeholder=" "><span class="field-label">円 / 時</span></label>
-      <label class="field rate-monthly"><input class="yen-input" name="monthly_yen" inputmode="numeric" placeholder=" "><span class="field-label">円 / 月</span></label>
+      <label class="field rate-date"><input type="text" data-picker="date" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" maxlength="10" name="from_date" required><span class="field-label">{{t "rates.from_date"}}</span></label>
+      <label class="field rate-hourly"><input class="yen-input" name="hourly_yen" inputmode="numeric" placeholder=" "><span class="field-label">{{t "rates.hourly"}}</span></label>
+      <label class="field rate-monthly"><input class="yen-input" name="monthly_yen" inputmode="numeric" placeholder=" "><span class="field-label">{{t "rates.monthly"}}</span></label>
       <div class="rate-actions">
-        <button type="submit" class="primary">単価を追加</button>
+        <button type="submit" class="primary">{{t "rates.add"}}</button>
       </div>
     </form>
   </section>
   <section class="danger">
-    <h2>削除</h2>
-    <p>アサインがある人材は削除できません。無効にしてください。</p>
+    <h2>{{t "common.delete"}}</h2>
+    <p>{{t "people.delete_note"}}</p>
     <form method="post" action="/people/{{.Person.ID}}/delete" class="person-delete">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
-      <label class="field"><input name="confirm_code" placeholder=" " required><span class="field-label">ユーザーコード</span></label>
-      <button type="submit" class="danger">削除</button>
+      <label class="field"><input name="confirm_code" placeholder=" " required><span class="field-label">{{t "login.code"}}</span></label>
+      <button type="submit" class="danger">{{t "common.delete"}}</button>
     </form>
   </section>
   {{end}}
@@ -134,22 +134,22 @@
 {{template "head" .}}
 {{template "nav" .}}
 <main class="role-page">
-  <h1>役割</h1>
+  <h1>{{t "roles.title"}}</h1>
   {{template "alerts" .}}
   <section class="card">
-    <h2>役割を追加</h2>
-    <p class="note">追加した役割は、一覧の一番下に入ります。</p>
+    <h2>{{t "roles.add"}}</h2>
+    <p class="note">{{t "roles.add_note"}}</p>
     <form method="post" action="/roles" class="process-add">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
-      <label class="field process-name"><input name="name" placeholder=" " required><span class="field-label">名前</span></label>
-      <label class="check"><input type="checkbox" name="active" value="1" checked>有効</label>
-      <button type="submit" class="primary">追加</button>
+      <label class="field process-name"><input name="name" placeholder=" " required><span class="field-label">{{t "common.name"}}</span></label>
+      <label class="check"><input type="checkbox" name="active" value="1" checked>{{t "common.active"}}</label>
+      <button type="submit" class="primary">{{t "common.add"}}</button>
     </form>
   </section>
   <section class="card">
-    <h2>登録済みの役割</h2>
-    <p class="note">上にある役割ほど、人材の単価とアサインの画面で先に表示されます。上へ、下へで隣と入れ替わります。</p>
-    {{if not .Roles}}<p>登録済みの役割はありません。</p>{{end}}
+    <h2>{{t "roles.registered"}}</h2>
+    <p class="note">{{t "roles.order_note"}}</p>
+    {{if not .Roles}}<p>{{t "roles.none"}}</p>{{end}}
     {{if .Roles}}
     <ol class="process-list">
       {{range .Roles}}
@@ -159,26 +159,26 @@
           <form method="post" action="/roles/{{.ID}}/move">
             <input type="hidden" name="csrf" value="{{$.CSRF}}">
             <input type="hidden" name="direction" value="up">
-            <button type="submit" class="secondary move-btn" aria-label="上へ" {{if .First}}disabled{{end}}><span class="move-icon move-up" aria-hidden="true"></span></button>
+            <button type="submit" class="secondary move-btn" aria-label="{{t "common.move_up"}}" {{if .First}}disabled{{end}}><span class="move-icon move-up" aria-hidden="true"></span></button>
           </form>
           <form method="post" action="/roles/{{.ID}}/move">
             <input type="hidden" name="csrf" value="{{$.CSRF}}">
             <input type="hidden" name="direction" value="down">
-            <button type="submit" class="secondary move-btn" aria-label="下へ" {{if .Last}}disabled{{end}}><span class="move-icon move-down" aria-hidden="true"></span></button>
+            <button type="submit" class="secondary move-btn" aria-label="{{t "common.move_down"}}" {{if .Last}}disabled{{end}}><span class="move-icon move-down" aria-hidden="true"></span></button>
           </form>
         </div>
         <form id="role-{{.ID}}" method="post" action="/roles/{{.ID}}" class="process-edit">
           <input type="hidden" name="csrf" value="{{$.CSRF}}">
-          <label class="field process-name"><input name="name" value="{{.Name}}" placeholder=" " required><span class="field-label">名前</span></label>
+          <label class="field process-name"><input name="name" value="{{.Name}}" placeholder=" " required><span class="field-label">{{t "common.name"}}</span></label>
           <div class="process-side">
-            <label class="check"><input type="checkbox" name="active" value="1" {{if .Active}}checked{{end}}>有効</label>
+            <label class="check"><input type="checkbox" name="active" value="1" {{if .Active}}checked{{end}}>{{t "common.active"}}</label>
           </div>
         </form>
         <div class="button-pair">
-          <button type="submit" form="role-{{.ID}}" class="primary">保存</button>
-          <form method="post" action="/roles/{{.ID}}/delete" data-confirm="この役割を削除しますか？">
+          <button type="submit" form="role-{{.ID}}" class="primary">{{t "common.save"}}</button>
+          <form method="post" action="/roles/{{.ID}}/delete" data-confirm="{{t "roles.confirm_delete"}}">
             <input type="hidden" name="csrf" value="{{$.CSRF}}">
-            <button type="submit" class="danger">削除</button>
+            <button type="submit" class="danger">{{t "common.delete"}}</button>
           </form>
         </div>
       </li>
@@ -194,14 +194,14 @@
 {{template "head" .}}
 {{template "nav" .}}
 <main class="process-page">
-  <h1>工程</h1>
+  <h1>{{t "processes.title"}}</h1>
   {{template "alerts" .}}
   <section class="card">
-    <h2>工程を追加</h2>
-    <p class="note">追加した工程は、一覧の一番下に入ります。</p>
+    <h2>{{t "processes.add"}}</h2>
+    <p class="note">{{t "processes.add_note"}}</p>
     <form method="post" action="/processes" class="process-add">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
-      <label class="field process-name"><input name="name" placeholder=" " required><span class="field-label">名前</span></label>
+      <label class="field process-name"><input name="name" placeholder=" " required><span class="field-label">{{t "common.name"}}</span></label>
       <label class="field process-color">
         <span class="phase-color-cell">
           <select name="color">
@@ -211,16 +211,16 @@
           </select>
           <span class="color-sample color-cyan" aria-hidden="true"></span>
         </span>
-        <span class="field-label">背景色</span>
+        <span class="field-label">{{t "processes.color"}}</span>
       </label>
-      <label class="check"><input type="checkbox" name="active" value="1" checked>有効</label>
-      <button type="submit" class="primary">追加</button>
+      <label class="check"><input type="checkbox" name="active" value="1" checked>{{t "common.active"}}</label>
+      <button type="submit" class="primary">{{t "common.add"}}</button>
     </form>
   </section>
   <section class="card">
-    <h2>登録済みの工程</h2>
-    <p class="note">上にある工程ほど、プロジェクトの画面で先に表示されます。上へ、下へで隣と入れ替わります。</p>
-    {{if not .Processes}}<p>登録済みの工程はありません。</p>{{end}}
+    <h2>{{t "processes.registered"}}</h2>
+    <p class="note">{{t "processes.order_note"}}</p>
+    {{if not .Processes}}<p>{{t "processes.none"}}</p>{{end}}
     {{if .Processes}}
     <ol class="process-list">
       {{range .Processes}}
@@ -230,18 +230,18 @@
           <form method="post" action="/processes/{{.ID}}/move">
             <input type="hidden" name="csrf" value="{{$.CSRF}}">
             <input type="hidden" name="direction" value="up">
-            <button type="submit" class="secondary move-btn" aria-label="上へ" {{if .First}}disabled{{end}}><span class="move-icon move-up" aria-hidden="true"></span></button>
+            <button type="submit" class="secondary move-btn" aria-label="{{t "common.move_up"}}" {{if .First}}disabled{{end}}><span class="move-icon move-up" aria-hidden="true"></span></button>
           </form>
           <form method="post" action="/processes/{{.ID}}/move">
             <input type="hidden" name="csrf" value="{{$.CSRF}}">
             <input type="hidden" name="direction" value="down">
-            <button type="submit" class="secondary move-btn" aria-label="下へ" {{if .Last}}disabled{{end}}><span class="move-icon move-down" aria-hidden="true"></span></button>
+            <button type="submit" class="secondary move-btn" aria-label="{{t "common.move_down"}}" {{if .Last}}disabled{{end}}><span class="move-icon move-down" aria-hidden="true"></span></button>
           </form>
         </div>
         {{$p := .}}
         <form id="process-{{$p.ID}}" method="post" action="/processes/{{$p.ID}}" class="process-edit">
           <input type="hidden" name="csrf" value="{{$.CSRF}}">
-          <label class="field process-name"><input name="name" value="{{$p.Name}}" placeholder=" " required><span class="field-label">名前</span></label>
+          <label class="field process-name"><input name="name" value="{{$p.Name}}" placeholder=" " required><span class="field-label">{{t "common.name"}}</span></label>
           <div class="process-side">
             <label class="field process-color">
               <span class="phase-color-cell">
@@ -252,16 +252,16 @@
                 </select>
                 <span class="color-sample color-{{$p.Color}}" aria-hidden="true"></span>
               </span>
-              <span class="field-label">背景色</span>
+              <span class="field-label">{{t "processes.color"}}</span>
             </label>
-            <label class="check"><input type="checkbox" name="active" value="1" {{if $p.Active}}checked{{end}}>有効</label>
+            <label class="check"><input type="checkbox" name="active" value="1" {{if $p.Active}}checked{{end}}>{{t "common.active"}}</label>
           </div>
         </form>
         <div class="button-pair">
-          <button type="submit" form="process-{{$p.ID}}" class="primary">保存</button>
-          <form method="post" action="/processes/{{$p.ID}}/delete" data-confirm="この工程を削除しますか？">
+          <button type="submit" form="process-{{$p.ID}}" class="primary">{{t "common.save"}}</button>
+          <form method="post" action="/processes/{{$p.ID}}/delete" data-confirm="{{t "processes.confirm_delete"}}">
             <input type="hidden" name="csrf" value="{{$.CSRF}}">
-            <button type="submit" class="danger">削除</button>
+            <button type="submit" class="danger">{{t "common.delete"}}</button>
           </form>
         </div>
       </li>

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"odysseus/internal/calc"
+	"odysseus/internal/i18n"
 	"odysseus/internal/store"
 )
 
@@ -103,7 +104,9 @@ func (s *Server) handleTimeSave(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	date, msg := normalizeDate(r.FormValue("work_date"), true)
+	// 入力エラーで出し直した画面で言語を切り替えたら、同じ日・同じ人の実績画面へ戻す。
+	page.Path = "/time?" + url.Values{"date": {r.FormValue("work_date")}, "person": {page.PersonID}}.Encode()
+	date, msg := normalizeDate(s.locale(r), r.FormValue("work_date"), true)
 	if msg != "" {
 		page.Warn = msg
 		s.render(w, http.StatusBadRequest, "time_form", page)
@@ -117,10 +120,10 @@ func (s *Server) handleTimeSave(w http.ResponseWriter, r *http.Request) {
 		raw := r.FormValue("minutes_" + column.Key)
 		var minutes int64
 		if raw != "" {
-			parsed, errText := parseOptionalHours(raw)
+			parsed, errText := parseOptionalHours(s.locale(r), raw)
 			if errText != "" {
 				page.Date = date
-				page.Warn = column.Label + "の" + errText
+				page.Warn = s.T(r, "time.column_error", "label", column.Label, "error", errText)
 				s.render(w, http.StatusBadRequest, "time_form", page)
 				return
 			}
@@ -129,7 +132,7 @@ func (s *Server) handleTimeSave(w http.ResponseWriter, r *http.Request) {
 		inRange := date >= column.StartDate && date <= column.EndDate
 		if minutes > 0 && !inRange {
 			page.Date = date
-			page.Warn = column.Label + "は " + column.StartDate + " から " + column.EndDate + " の範囲で入力してください。"
+			page.Warn = s.T(r, "time.out_of_range", "label", column.Label, "from", column.StartDate, "to", column.EndDate)
 			s.render(w, http.StatusBadRequest, "time_form", page)
 			return
 		}
@@ -143,21 +146,21 @@ func (s *Server) handleTimeSave(w http.ResponseWriter, r *http.Request) {
 	// 代行時は担当案件以外の欄がフォームに出ない。同じ日の他案件実績も 24 時間上限に含める。
 	other, err := s.hiddenDayMinutes(r.Context(), page.PersonID, date, visible)
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	dayTotal += other
 	if dayTotal > 24*60 {
 		page.Date = date
-		page.Warn = "1 日の入力は合計 24 時間までです。"
+		page.Warn = s.T(r, "time.day_limit")
 		s.render(w, http.StatusBadRequest, "time_form", page)
 		return
 	}
 	if err := s.store.SaveDay(r.Context(), cells); err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
-	s.redirect(w, r, timeURL(date, page.PersonID), "登録しました。")
+	s.redirect(w, r, timeURL(date, page.PersonID), s.T(r, "flash.saved"))
 }
 
 // prepareTime は実績画面の表示データを作り、errMsg を警告として載せます。表示できないときは false です。
@@ -178,57 +181,57 @@ func (s *Server) timeContext(w http.ResponseWriter, r *http.Request) (timePage, 
 		return timePage{}, nil, false
 	}
 	canProxy := me.IsAdmin || s.hasManagedProjects(r, me.ID)
-	date, prevDate, nextDate := resolveTimeDate(r)
+	date, prevDate, nextDate := s.resolveTimeDate(r)
 	if len(people) == 0 {
 		// 完了前アサインが無くても、完了案件の実績 Excel は本人（管理者含む）向けに出せる。
 		canExport, err := s.canShowActualExport(r.Context(), me, me.ID, date, false)
 		if err != nil {
-			s.fail(w, err)
+			s.fail(w, r, err)
 			return timePage{}, nil, false
 		}
 		page := timePage{
-			base: s.page(w, r, "実績登録"), Date: date, PrevDate: prevDate, NextDate: nextDate,
+			base: s.page(w, r, "time.title"), Date: date, PrevDate: prevDate, NextDate: nextDate,
 			PersonID: me.ID, ShowPerson: canProxy,
 			CanExport: canExport, ExportMonth: date[:7],
 		}
-		page.Warn = "入力できるアサインがありません。"
+		page.Warn = s.T(r, "time.no_assignments")
 		s.render(w, http.StatusOK, "time_form", page)
 		return timePage{}, nil, false
 	}
 	personID, ok := resolveTimePerson(me, people, r)
 	if !ok {
-		s.redirectWarn(w, r, "/time", "入力できるアサインがありません。")
+		s.redirectWarn(w, r, "/time", s.T(r, "time.no_assignments"))
 		return timePage{}, nil, false
 	}
 	allAssignments, err := s.store.ListPersonOpenAssignments(r.Context(), personID)
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return timePage{}, nil, false
 	}
 	assignments, err := s.filterTimeAssignments(r, me, personID, allAssignments)
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return timePage{}, nil, false
 	}
 	if len(assignments) == 0 {
 		canExport, err := s.canShowActualExport(r.Context(), me, personID, date, false)
 		if err != nil {
-			s.fail(w, err)
+			s.fail(w, r, err)
 			return timePage{}, nil, false
 		}
 		page := timePage{
-			base: s.page(w, r, "実績登録"), Date: date, PrevDate: prevDate, NextDate: nextDate,
+			base: s.page(w, r, "time.title"), Date: date, PrevDate: prevDate, NextDate: nextDate,
 			PersonID: personID, People: people, ShowPerson: canProxy, CanPickPerson: canProxy && len(people) > 1,
 			CanExport: canExport, ExportMonth: date[:7],
 		}
-		page.Warn = "入力できるアサインがありません。"
+		page.Warn = s.T(r, "time.no_assignments")
 		s.render(w, http.StatusOK, "time_form", page)
 		return timePage{}, nil, false
 	}
 	projectIDs := uniqueProjectIDs(assignments)
 	tasks, err := s.store.ListTasksForProjects(r.Context(), projectIDs)
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return timePage{}, nil, false
 	}
 	monthStart := date[:7] + "-01"
@@ -242,7 +245,7 @@ func (s *Server) timeContext(w http.ResponseWriter, r *http.Request) (timePage, 
 	}
 	entries, err := s.store.ListEntries(r.Context(), allIDs, monthStart, monthUntil)
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return timePage{}, nil, false
 	}
 	legacy := map[string]bool{}
@@ -251,7 +254,7 @@ func (s *Server) timeContext(w http.ResponseWriter, r *http.Request) (timePage, 
 			legacy[entry.AssignmentID] = true
 		}
 	}
-	groups, columns := buildTimeGroups(assignments, tasks, legacy, date)
+	groups, columns := buildTimeGroups(s.locale(r), assignments, tasks, legacy, date)
 	columnKeys := map[string]bool{}
 	for _, column := range columns {
 		columnKeys[column.Key] = true
@@ -279,11 +282,11 @@ func (s *Server) timeContext(w http.ResponseWriter, r *http.Request) (timePage, 
 
 	canExport, err := s.canShowActualExport(r.Context(), me, personID, date, len(savedDates) > 0)
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return timePage{}, nil, false
 	}
 	page := timePage{
-		base: s.page(w, r, "実績登録"), Date: date, PrevDate: prevDate, NextDate: nextDate,
+		base: s.page(w, r, "time.title"), Date: date, PrevDate: prevDate, NextDate: nextDate,
 		PersonID: personID, People: people,
 		ShowPerson: canProxy || len(people) > 1, CanPickPerson: canProxy && len(people) > 1,
 		Groups: groups, Columns: columns, Cells: cells,
@@ -300,7 +303,7 @@ func (s *Server) timePeople(w http.ResponseWriter, r *http.Request, me *store.Pe
 	if me.IsAdmin {
 		list, err := s.store.ListAssigneesOnOpenProjects(r.Context())
 		if err != nil {
-			s.fail(w, err)
+			s.fail(w, r, err)
 			return nil, err
 		}
 		out := make([]timePerson, 0, len(list))
@@ -313,7 +316,7 @@ func (s *Server) timePeople(w http.ResponseWriter, r *http.Request, me *store.Pe
 	byID := map[string]timePerson{}
 	managed, err := s.store.ListAssigneesOnManagedProjects(r.Context(), me.ID)
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return nil, err
 	}
 	for _, a := range managed {
@@ -321,7 +324,7 @@ func (s *Server) timePeople(w http.ResponseWriter, r *http.Request, me *store.Pe
 	}
 	assigns, err := s.store.ListPersonOpenAssignments(r.Context(), me.ID)
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return nil, err
 	}
 	if len(assigns) > 0 {
@@ -407,7 +410,7 @@ func (s *Server) hiddenDayMinutes(ctx context.Context, personID, date string, vi
 
 // buildTimeGroups はアサインとタスクから、案件→工程→入力欄の階層を作ります。
 // 選んだ日がアサイン期間外の工程は出しません。
-func buildTimeGroups(assignments []store.Assignment, tasks []store.Task, legacy map[string]bool, date string) ([]timeProjectGroup, []timeColumn) {
+func buildTimeGroups(loc *i18n.Locale, assignments []store.Assignment, tasks []store.Task, legacy map[string]bool, date string) ([]timeProjectGroup, []timeColumn) {
 	byLine := map[string][]store.Task{}
 	for _, task := range tasks {
 		byLine[task.ProjectProcessID] = append(byLine[task.ProjectProcessID], task)
@@ -426,7 +429,7 @@ func buildTimeGroups(assignments []store.Assignment, tasks []store.Task, legacy 
 			cur = &groups[len(groups)-1]
 		}
 		lineTasks := byLine[a.ProjectProcessID]
-		period := a.StartDate + " 〜 " + a.EndDate
+		period := loc.T("common.range", "from", a.StartDate, "to", a.EndDate)
 		proc := timeProcessGroup{ProcessName: a.ProcessName, Period: period}
 		if len(lineTasks) == 0 {
 			col := timeColumn{
@@ -446,7 +449,7 @@ func buildTimeGroups(assignments []store.Assignment, tasks []store.Task, legacy 
 			}
 			if legacy[a.ID] {
 				col := timeColumn{
-					Key: a.ID + "_legacy", AssignmentID: a.ID, Label: "（未分類）",
+					Key: a.ID + "_legacy", AssignmentID: a.ID, Label: loc.T("time.unclassified"),
 					StartDate: a.StartDate, EndDate: a.EndDate, InRange: true,
 				}
 				proc.Columns = append(proc.Columns, col)
@@ -543,14 +546,14 @@ func timeURL(date, personID string) string {
 
 // resolveTimeDate はクエリまたはフォームの日付を YYYY-MM-DD に直し、前日・翌日も返します。
 // 空や不正なら今日です。スラッシュ区切りも受け付けます。
-func resolveTimeDate(r *http.Request) (date, prevDate, nextDate string) {
+func (s *Server) resolveTimeDate(r *http.Request) (date, prevDate, nextDate string) {
 	raw := r.URL.Query().Get("date")
 	if r.Method == http.MethodPost {
 		if d := r.FormValue("work_date"); d != "" {
 			raw = d
 		}
 	}
-	date, msg := normalizeDate(raw, true)
+	date, msg := normalizeDate(s.locale(r), raw, true)
 	if msg != "" {
 		date = time.Now().Format("2006-01-02")
 	}

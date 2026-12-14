@@ -3,20 +3,20 @@
 {{template "nav" .}}
 <main class="page-schedule">
   {{if .Detail}}
-  <h1>スケジュール</h1>
+  <h1>{{t "schedule.title"}}</h1>
   {{else}}
-  <h1>プロジェクト</h1>
+  <h1>{{t "projects.title"}}</h1>
   {{end}}
   {{template "alerts" .}}
   {{if .Detail}}
-  <p class="note">{{.Project.Code}} {{.Project.Name}}（{{status .Project.Status}}）</p>
+  <p class="note">{{t "projects.heading_with_status" "code" .Project.Code "name" .Project.Name "status" (status .Project.Status)}}</p>
   {{template "project_actions" .}}
   {{else}}
   <p class="filters">
-    <a href="/projects?from={{.From}}&amp;to={{.To}}" {{if eq .Status ""}}class="current"{{end}}>すべて</a>
-    <a href="/projects?status=planning&amp;from={{.From}}&amp;to={{.To}}" {{if eq .Status "planning"}}class="current"{{end}}>計画中</a>
-    <a href="/projects?status=active&amp;from={{.From}}&amp;to={{.To}}" {{if eq .Status "active"}}class="current"{{end}}>進行中</a>
-    <a href="/projects?status=closed&amp;from={{.From}}&amp;to={{.To}}" {{if eq .Status "closed"}}class="current"{{end}}>完了</a>
+    <a href="/projects?from={{.From}}&amp;to={{.To}}" {{if eq .Status ""}}class="current"{{end}}>{{t "projects.filter_all"}}</a>
+    <a href="/projects?status=planning&amp;from={{.From}}&amp;to={{.To}}" {{if eq .Status "planning"}}class="current"{{end}}>{{t "status.planning"}}</a>
+    <a href="/projects?status=active&amp;from={{.From}}&amp;to={{.To}}" {{if eq .Status "active"}}class="current"{{end}}>{{t "status.active"}}</a>
+    <a href="/projects?status=closed&amp;from={{.From}}&amp;to={{.To}}" {{if eq .Status "closed"}}class="current"{{end}}>{{t "status.closed"}}</a>
   </p>
   {{end}}
   <section class="toolbar schedule-toolbar">
@@ -24,44 +24,44 @@
       <form class="inline-form schedule-range-form" method="get" action="{{.RangeAction}}">
         {{if and (not .Detail) .Status}}<input type="hidden" name="status" value="{{.Status}}">{{end}}
         <div class="range-control">
-          <span class="range-label">表示期間</span>
+          <span class="range-label">{{t "schedule.range"}}</span>
           <div class="range-fields">
-            <input type="month" name="from" value="{{.From}}" required aria-label="表示開始月">
-            <span class="range-sep">〜</span>
-            <input type="month" name="to" value="{{.To}}" required aria-label="表示終了月">
+            <input type="text" data-picker="month" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM" maxlength="7" name="from" value="{{.From}}" required aria-label="{{t "schedule.range_from"}}">
+            <span class="range-sep">{{t "common.range_sep"}}</span>
+            <input type="text" data-picker="month" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM" maxlength="7" name="to" value="{{.To}}" required aria-label="{{t "schedule.range_to"}}">
           </div>
         </div>
-        <button type="submit">表示</button>
+        <button type="submit">{{t "schedule.show"}}</button>
       </form>
-      <button type="button" id="actual-mode-button" class="secondary" aria-pressed="false" title="実績表示モードにする">実績</button>
+      <button type="button" id="actual-mode-button" class="secondary" aria-pressed="false" title="{{t "schedule.actual_mode_on"}}" data-title-on="{{t "schedule.actual_mode_on"}}" data-title-off="{{t "schedule.actual_mode_off"}}">{{t "schedule.actual"}}</button>
     </div>
     {{if .Detail}}
     <ul class="schedule-toolbar-notes field-help">
       {{if .CanEdit}}
-      <li>一覧で立てた工程の旬割当を、タスクへ割り振ります。</li>
-      <li>「残工数」は工程割当 − タスク合計です。0 なら割当完了、マイナスは超過で赤になります。</li>
-      <li>工数は人日（0.1 刻み）で、セルは矢印キーで移動できます。</li>
+      <li>{{t "schedule.detail_note_edit1"}}</li>
+      <li>{{t "schedule.detail_note_remain"}}</li>
+      <li>{{t "schedule.detail_note_keys"}}</li>
       {{else}}
-      <li>工程の旬割当をタスクへ割り振った結果を閲覧できます。工数の変更は管理者または案件の責任者のみ行えます。</li>
-      <li>「残工数」は工程割当 − タスク合計です。0 なら割当完了、マイナスは超過で赤になります。</li>
+      <li>{{t "schedule.detail_note_view"}}</li>
+      <li>{{t "schedule.detail_note_remain"}}</li>
       {{end}}
-      <li>「実績」でメンバが入れた実績を表示します（ラベルは割当、セルは実績、割当済列は実績／割当）。単価 0 円（OJT）の実績は含めません。実績の登録は<a href="/time">実績登録</a>から行います。</li>
+      <li>{{th "schedule.detail_note_actual_html"}}</li>
     </ul>
     {{else}}
     <ul class="schedule-toolbar-notes field-help">
       {{if .CanEdit}}
-      <li>工程行の旬セルに工数を入れてスケジュールを立てます。差分のプラスは割当不足です。編集できるのは管理者、または自分が責任者の案件です。タスクへの割り振りは各案件のスケジュールから行います。</li>
+      <li>{{t "schedule.list_note_edit"}}</li>
       {{else}}
-      <li>全案件の工程スケジュールを閲覧できます。工数の変更は管理者または案件の責任者のみ行えます。差分のプラスは割当不足です。</li>
+      <li>{{t "schedule.list_note_view"}}</li>
       {{end}}
-      <li>セル左上の数字は工程キャパ（その工程にアサインされた人数 × 営業日）です。セルの黄／赤は工程キャパに対する負荷です。</li>
-      <li>表下の「キャパ（全体）」は全工程のユニーク人数枠です。同じ人が複数工程・案件にいても全体では 1 人と数えます。単価 0 円（OJT）は含めません。80% 以上で黄、以上で赤です。</li>
-      <li>営業日は土日と{{if .Me.IsAdmin}}<a href="/holidays">祝日・休業日</a>{{else}}祝日・休業日{{end}}を除いた日数です。</li>
-      <li>「実績」でメンバが入れた実績を表示します（ラベルは割当、セルは実績、割当済列と割当合計は実績／割当）。単価 0 円（OJT）の実績は含めません。</li>
+      <li>{{t "schedule.list_note_capacity"}}</li>
+      <li>{{t "schedule.list_note_total"}}</li>
+      <li>{{if .Me.IsAdmin}}{{th "schedule.list_note_business_days_admin_html"}}{{else}}{{t "schedule.list_note_business_days"}}{{end}}</li>
+      <li>{{t "schedule.list_note_actual"}}</li>
     </ul>
     {{end}}
   </section>
-  <div class="table-scroll" data-csrf="{{.CSRF}}">
+  <div class="table-scroll" data-csrf="{{.CSRF}}" data-cap-title="{{t "schedule.cap_title" "days" "{days}" "heads" "{heads}"}}" data-save-failed="{{t "schedule.save_failed"}}">
     <table class="schedule-table{{if .Detail}} schedule-detail{{end}}">
       <colgroup>
         <col class="col-project">
@@ -74,12 +74,12 @@
       </colgroup>
       <thead>
         <tr>
-          <th class="sticky-col col-project">プロジェクト</th>
-          <th class="sticky-col col-phase">工程</th>
-          {{if .Detail}}<th class="sticky-col col-task">タスク</th>{{end}}
-          <th class="sticky-col col-meta1">見積工数</th>
-          <th class="sticky-col col-meta2">割当済</th>
-          <th class="sticky-col col-meta3">差分</th>
+          <th class="sticky-col col-project">{{t "schedule.col_project"}}</th>
+          <th class="sticky-col col-phase">{{t "schedule.col_process"}}</th>
+          {{if .Detail}}<th class="sticky-col col-task">{{t "schedule.col_task"}}</th>{{end}}
+          <th class="sticky-col col-meta1">{{t "schedule.col_estimate"}}</th>
+          <th class="sticky-col col-meta2">{{t "schedule.col_allocated"}}</th>
+          <th class="sticky-col col-meta3">{{t "schedule.col_diff"}}</th>
           {{range .Months}}
           <th colspan="3" class="month-head" data-ym="{{.}}">{{.}}</th>
           {{end}}
@@ -101,7 +101,7 @@
       </thead>
       {{if not .Blocks}}
       <tbody>
-        <tr><td colspan="{{.ColSpan}}" class="empty">プロジェクトがありません。{{if .CanCreate}}<a href="/projects/new">作成する</a>{{end}}</td></tr>
+        <tr><td colspan="{{.ColSpan}}" class="empty">{{t "schedule.no_projects"}}{{if .CanCreate}} <a href="/projects/new">{{t "schedule.create_project"}}</a>{{end}}</td></tr>
       </tbody>
       {{end}}
       {{range .Blocks}}
@@ -119,7 +119,7 @@
                 {{end}}
               </div>
             </th>
-            <td class="sticky-col col-phase" colspan="5"><span class="field-help">工程未登録{{if $block.CanEdit}}（<a href="/projects/{{$block.Project.ID}}">編集</a>）{{end}}</span></td>
+            <td class="sticky-col col-phase" colspan="5"><span class="field-help">{{t "schedule.no_processes"}}{{if $block.CanEdit}} (<a href="/projects/{{$block.Project.ID}}">{{t "common.edit"}}</a>){{end}}</span></td>
             {{range $.Months}}{{range $.Decades}}<td class="phase-cell"></td>{{end}}{{end}}
           </tr>
           {{else}}
@@ -144,7 +144,7 @@
               <td class="sticky-col col-meta1 num"{{if $row.Editable}} data-phase-total="{{$row.RowID}}"{{end}}>{{$row.Estimate}}</td>
               <td class="sticky-col col-meta2 num"{{if $row.Editable}} data-phase-allocated="{{$row.RowID}}"{{end}}>
                 <span class="sum-single">{{$row.Allocated}}</span>
-                <span class="sum-fraction" aria-hidden="true" title="分子は実績工数、分母は割当工数">
+                <span class="sum-fraction" aria-hidden="true" title="{{t "schedule.fraction_title"}}">
                   <span class="sum-num">{{$row.Actual}}</span>
                   <span class="sum-line" aria-hidden="true"></span>
                   <span class="sum-den">{{$row.Allocated}}</span>
@@ -162,7 +162,7 @@
                     min="0"
                     step="0.1"
                     value="{{.Days}}"
-                    aria-label="割当工数"
+                    aria-label="{{t "schedule.allocated_effort"}}"
                     data-task-id="{{$row.RowID}}"
                     data-process-id="{{$group.ProcessID}}"
                     data-ym="{{.YM}}"
@@ -185,12 +185,12 @@
             {{end}}
             {{$remain := $group.Remain}}
             <tr class="phase-capacity" data-process-id="{{$group.ProcessID}}">
-              <td class="sticky-col col-task summary-label" title="一覧の工程割当 − タスク合計">残工数</td>
+              <td class="sticky-col col-task summary-label" title="{{t "schedule.remain_title"}}">{{t "schedule.remain"}}</td>
               <td class="sticky-col col-meta1"></td>
               <td class="sticky-col col-meta2"></td>
               <td class="sticky-col col-meta3"></td>
               {{range $remain.Cells}}
-              <td class="phase-cell num {{.CapClass}}{{if .Current}} col-current{{end}}" data-process-remain="{{$group.ProcessID}}|{{.YM}}|{{.Decade}}" data-process-budget="{{pdays .Minutes}}" title="一覧の工程割当 − タスク合計">{{.Days}}</td>
+              <td class="phase-cell num {{.CapClass}}{{if .Current}} col-current{{end}}" data-process-remain="{{$group.ProcessID}}|{{.YM}}|{{.Decade}}" data-process-budget="{{pdays .Minutes}}" title="{{t "schedule.remain_title"}}">{{.Days}}</td>
               {{end}}
             </tr>
           {{end}}
@@ -207,14 +207,14 @@
                 {{end}}
               </div>
               <p class="project-links">
-                <a href="/projects/{{$block.Project.ID}}/schedule">スケジュール</a>
+                <a href="/projects/{{$block.Project.ID}}/schedule">{{t "project_actions.schedule"}}</a>
                 {{if $block.CanEdit}}
-                <a href="/projects/{{$block.Project.ID}}/assign">アサイン</a>
-                <a href="/projects/{{$block.Project.ID}}/forecast">予実</a>
+                <a href="/projects/{{$block.Project.ID}}/assign">{{t "home.assign"}}</a>
+                <a href="/projects/{{$block.Project.ID}}/forecast">{{t "project_actions.forecast"}}</a>
                 {{end}}
               </p>
             </th>
-            <td class="sticky-col col-phase" colspan="4"><span class="field-help">工程未登録{{if $block.CanEdit}}（<a href="/projects/{{$block.Project.ID}}">編集</a>）{{end}}</span></td>
+            <td class="sticky-col col-phase" colspan="4"><span class="field-help">{{t "schedule.no_processes"}}{{if $block.CanEdit}} (<a href="/projects/{{$block.Project.ID}}">{{t "common.edit"}}</a>){{end}}</span></td>
             {{range $.Months}}{{range $.Decades}}<td class="phase-cell"></td>{{end}}{{end}}
           </tr>
           {{else}}
@@ -230,10 +230,10 @@
                 {{end}}
               </div>
               <p class="project-links">
-                <a href="/projects/{{$block.Project.ID}}/schedule">スケジュール</a>
+                <a href="/projects/{{$block.Project.ID}}/schedule">{{t "project_actions.schedule"}}</a>
                 {{if $block.CanEdit}}
-                <a href="/projects/{{$block.Project.ID}}/assign">アサイン</a>
-                <a href="/projects/{{$block.Project.ID}}/forecast">予実</a>
+                <a href="/projects/{{$block.Project.ID}}/assign">{{t "home.assign"}}</a>
+                <a href="/projects/{{$block.Project.ID}}/forecast">{{t "project_actions.forecast"}}</a>
                 {{end}}
               </p>
             </th>
@@ -242,7 +242,7 @@
             <td class="sticky-col col-meta1 num"{{if $row.Editable}} data-phase-total="{{$row.RowID}}"{{end}}>{{$row.Estimate}}</td>
             <td class="sticky-col col-meta2 num"{{if $row.Editable}} data-phase-allocated="{{$row.RowID}}"{{end}}>
               <span class="sum-single">{{$row.Allocated}}</span>
-              <span class="sum-fraction" aria-hidden="true" title="分子は実績工数、分母は割当工数">
+              <span class="sum-fraction" aria-hidden="true" title="{{t "schedule.fraction_title"}}">
                 <span class="sum-num">{{$row.Actual}}</span>
                 <span class="sum-line" aria-hidden="true"></span>
                 <span class="sum-den">{{$row.Allocated}}</span>
@@ -250,7 +250,7 @@
             </td>
             <td class="sticky-col col-meta3 num {{$row.DiffClass}}"{{if $row.Editable}} data-phase-diff="{{$row.RowID}}"{{end}}>{{$row.Diff}}</td>
             {{range $row.Cells}}
-            <td class="phase-cell color-{{$row.Color}} {{if or .Days .InRange}}active{{end}}{{if .HasActual}} has-actual{{end}} {{.CapClass}}{{if .Current}} col-current{{end}}"{{if .InRange}} data-in-range="1"{{end}}{{if .CapHeads}} title="工程キャパ {{.CapDays}}（{{.CapHeads}}人 × 営業日）"{{end}}>
+            <td class="phase-cell color-{{$row.Color}} {{if or .Days .InRange}}active{{end}}{{if .HasActual}} has-actual{{end}} {{.CapClass}}{{if .Current}} col-current{{end}}"{{if .InRange}} data-in-range="1"{{end}}{{if .CapHeads}} title="{{t "schedule.cap_title" "days" .CapDays "heads" .CapHeads}}"{{end}}>
               {{if $row.Editable}}
               <div class="effort-field">
                 <span class="effort-float-label" aria-hidden="true">{{.CapDays}}</span>
@@ -260,7 +260,7 @@
                   min="0"
                   step="0.1"
                   value="{{.Days}}"
-                  aria-label="工程割当工数"
+                  aria-label="{{t "schedule.process_allocated_effort"}}"
                   data-project-process-id="{{$row.RowID}}"
                   data-ym="{{.YM}}"
                   data-decade="{{.Decade}}"
@@ -289,23 +289,23 @@
       {{if not .Detail}}
       <tfoot>
         <tr>
-          <th class="sticky-col summary-label" colspan="5">営業日</th>
+          <th class="sticky-col summary-label" colspan="5">{{t "schedule.business_days"}}</th>
           {{range .Periods}}
           <td class="num{{if .Current}} col-current{{end}}">{{.BusinessDays}}</td>
           {{end}}
         </tr>
         <tr>
-          <th class="sticky-col summary-label" colspan="5">キャパ（全体・人日）</th>
+          <th class="sticky-col summary-label" colspan="5">{{t "schedule.total_capacity"}}</th>
           {{range .Periods}}
-          <td class="num{{if .Current}} col-current{{end}}" data-period-cap="{{.YM}}-{{.Decade}}"{{if .Headcount}} title="{{.Headcount}}人 × 営業日"{{end}}>{{.Capacity}}</td>
+          <td class="num{{if .Current}} col-current{{end}}" data-period-cap="{{.YM}}-{{.Decade}}"{{if .Headcount}} title="{{t "schedule.headcount_title" "heads" .Headcount}}"{{end}}>{{.Capacity}}</td>
           {{end}}
         </tr>
         <tr>
-          <th class="sticky-col summary-label" colspan="5">割当合計（人日）</th>
+          <th class="sticky-col summary-label" colspan="5">{{t "schedule.total_allocated"}}</th>
           {{range .Periods}}
           <td class="num {{.CapClass}}{{if .Current}} col-current{{end}}" data-period-allocated="{{.YM}}-{{.Decade}}" data-capacity="{{.Capacity}}">
             <span class="sum-single">{{.Allocated}}</span>
-            <span class="sum-fraction" aria-hidden="true" title="分子は実績工数、分母は割当工数">
+            <span class="sum-fraction" aria-hidden="true" title="{{t "schedule.fraction_title"}}">
               <span class="sum-num">{{.Actual}}</span>
               <span class="sum-line" aria-hidden="true"></span>
               <span class="sum-den">{{.Allocated}}</span>
@@ -319,7 +319,7 @@
   </div>
   {{if and (not .Detail) .CanCreate}}
   <p class="actions">
-    <a class="button" href="/projects/new">新規作成</a>
+    <a class="button" href="/projects/new">{{t "common.new"}}</a>
   </p>
   {{end}}
 </main>
@@ -331,7 +331,7 @@
 {{template "head" .}}
 {{template "nav" .}}
 <main>
-  <h1>{{if .IsNew}}プロジェクト作成{{else}}プロジェクト編集{{end}}</h1>
+  <h1>{{if .IsNew}}{{t "projects.new_title"}}{{else}}{{t "projects.edit_title"}}{{end}}</h1>
   {{template "alerts" .}}
   {{if not .IsNew}}
   {{template "project_actions" .}}
@@ -339,24 +339,24 @@
   <form method="post" action="{{if .IsNew}}/projects{{else}}/projects/{{.Project.ID}}{{end}}" class="stack">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <div class="grid project-meta">
-      <label class="field meta-code"><input name="code" value="{{.Project.Code}}" placeholder=" " required><span class="field-label">プロジェクト番号</span></label>
-      <label class="field meta-name"><input name="name" value="{{.Project.Name}}" placeholder=" " required><span class="field-label">プロジェクト名</span></label>
-      <label class="field meta-amount"><input class="yen-input" name="order_amount" inputmode="numeric" value="{{nump .Project.OrderAmount}}" placeholder=" "><span class="field-label">受注金額</span></label>
+      <label class="field meta-code"><input name="code" value="{{.Project.Code}}" placeholder=" " required><span class="field-label">{{t "projects.code"}}</span></label>
+      <label class="field meta-name"><input name="name" value="{{.Project.Name}}" placeholder=" " required><span class="field-label">{{t "projects.name"}}</span></label>
+      <label class="field meta-amount"><input class="yen-input" name="order_amount" inputmode="numeric" value="{{nump .Project.OrderAmount}}" placeholder=" "><span class="field-label">{{t "project.order_amount"}}</span></label>
       <label class="field meta-status">
         <select name="status">
-          <option value="planning" {{if eq .Project.Status "planning"}}selected{{end}}>計画中</option>
-          <option value="active" {{if eq .Project.Status "active"}}selected{{end}}>進行中</option>
-          <option value="closed" {{if eq .Project.Status "closed"}}selected{{end}}>完了</option>
+          <option value="planning" {{if eq .Project.Status "planning"}}selected{{end}}>{{t "status.planning"}}</option>
+          <option value="active" {{if eq .Project.Status "active"}}selected{{end}}>{{t "status.active"}}</option>
+          <option value="closed" {{if eq .Project.Status "closed"}}selected{{end}}>{{t "status.closed"}}</option>
         </select>
-        <span class="field-label">状態</span>
+        <span class="field-label">{{t "people.state"}}</span>
       </label>
-      <label class="field meta-date"><input type="date" name="start_date" value="{{.Project.StartDate}}"><span class="field-label">開始日</span></label>
-      <label class="field meta-date"><input type="date" name="end_date" value="{{.Project.EndDate}}"><span class="field-label">終了日</span></label>
+      <label class="field meta-date"><input type="text" data-picker="date" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" maxlength="10" name="start_date" value="{{.Project.StartDate}}"><span class="field-label">{{t "common.start_date"}}</span></label>
+      <label class="field meta-date"><input type="text" data-picker="date" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" maxlength="10" name="end_date" value="{{.Project.EndDate}}"><span class="field-label">{{t "common.end_date"}}</span></label>
     </div>
     {{if .CanEditManagers}}
     <fieldset class="project-managers">
-      <legend>責任者</legend>
-      <p class="note">責任者権限を持つ人材だけが候補です。案件の責任者は、この案件について管理者と同等に編集・アサイン・予実・スケジュール割当・実績代行ができます。新規作成時、作成者（責任者権限あり）は自動で入ります。</p>
+      <legend>{{t "people.manager"}}</legend>
+      <p class="note">{{t "projects.managers_note"}}</p>
       {{if .Managers}}
       <div class="manager-list">
         {{range .Managers}}
@@ -364,17 +364,17 @@
         {{end}}
       </div>
       {{else}}
-      <p class="note">有効な人材がいません。先に人材を登録してください。</p>
+      <p class="note">{{t "projects.no_manager_candidates"}}</p>
       {{end}}
     </fieldset>
     {{end}}
     <div class="project-tasks-heading">
-      <h2>工程とタスク</h2>
+      <h2>{{t "projects.lines_title"}}</h2>
       <ul class="note field-help">
-        <li>工程の下にタスクを登録すると、その見積工数（人日）が一覧の工程行・案件スケジュール・予実の根拠になります。合計はタスクの見積の合計です。</li>
-        <li>旬への割当はスケジュール画面で行います。</li>
-        <li>工程の開始・終了は任意です。空でも予実には工程が出ます（期間は「— 〜 —」）。入れるとスケジュール表でその期間に背景色が付きます。見積なしで期間だけ把握したい工程（他社担当など）にも使えます。</li>
-        <li>タスクの並びは矢印で入れ替えられ、上にあるほどスケジュールでも先に表示されます。</li>
+        <li>{{t "projects.lines_note1"}}</li>
+        <li>{{t "projects.lines_note2"}}</li>
+        <li>{{t "projects.lines_note3"}}</li>
+        <li>{{t "projects.lines_note4"}}</li>
       </ul>
     </div>
     <div id="lines" class="project-lines">
@@ -384,127 +384,127 @@
         <div class="line-process">
           <label class="field">
             <select name="process_id" class="process-select">
-              <option value="">選択</option>
+              <option value="">{{t "common.select"}}</option>
               {{range $.Processes}}
-              <option value="{{.ID}}" {{if eq .ID $line.ProcessID}}selected{{end}}>{{.Name}}{{if not .Active}}（無効）{{end}}</option>
+              <option value="{{.ID}}" {{if eq .ID $line.ProcessID}}selected{{end}}>{{if .Active}}{{.Name}}{{else}}{{t "common.inactive_suffix" "label" .Name}}{{end}}</option>
               {{end}}
             </select>
-            <span class="field-label">工程</span>
+            <span class="field-label">{{t "schedule.col_process"}}</span>
           </label>
         </div>
         <div class="line-dates">
-          <label class="field"><input type="date" name="line_start" value="{{$line.Start}}"><span class="field-label">開始</span></label>
-          <label class="field"><input type="date" name="line_end" value="{{$line.End}}"><span class="field-label">終了</span></label>
+          <label class="field"><input type="text" data-picker="date" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" maxlength="10" name="line_start" value="{{$line.Start}}"><span class="field-label">{{t "common.start"}}</span></label>
+          <label class="field"><input type="text" data-picker="date" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" maxlength="10" name="line_end" value="{{$line.End}}"><span class="field-label">{{t "common.end"}}</span></label>
         </div>
         <div class="line-amounts">
           <div class="field field-display line-days-field">
             <input type="hidden" name="line_days" class="line-days-input" value="{{$line.Days}}">
             <span class="field-value line-days-sum">{{if $line.Days}}{{$line.Days}}{{else}}0.0{{end}}</span>
-            <span class="field-label">合計（人日）</span>
+            <span class="field-label">{{t "projects.line_total"}}</span>
           </div>
-          <label class="field"><input class="yen-input" name="line_budget" inputmode="numeric" value="{{$line.Budget}}" placeholder=" "><span class="field-label">予算</span></label>
+          <label class="field"><input class="yen-input" name="line_budget" inputmode="numeric" value="{{$line.Budget}}" placeholder=" "><span class="field-label">{{t "projects.budget"}}</span></label>
         </div>
         <div class="line-remove">
-          <button type="button" class="remove-line secondary">行削除</button>
+          <button type="button" class="remove-line secondary">{{t "projects.remove_line"}}</button>
         </div>
         <div class="line-tasks">
-          <h3>タスク</h3>
+          <h3>{{t "schedule.col_task"}}</h3>
           <div class="task-list">
             {{range $line.Tasks}}
             <div class="task-row">
               <div class="task-move">
-                <button type="button" class="secondary move-btn move-task-up" aria-label="上へ"><span class="move-icon move-up" aria-hidden="true"></span></button>
-                <button type="button" class="secondary move-btn move-task-down" aria-label="下へ"><span class="move-icon move-down" aria-hidden="true"></span></button>
+                <button type="button" class="secondary move-btn move-task-up" aria-label="{{t "common.move_up"}}"><span class="move-icon move-up" aria-hidden="true"></span></button>
+                <button type="button" class="secondary move-btn move-task-down" aria-label="{{t "common.move_down"}}"><span class="move-icon move-down" aria-hidden="true"></span></button>
               </div>
               <input type="hidden" name="task_process_id" class="task-process-id" value="{{$line.ProcessID}}">
               <input type="hidden" name="task_id" value="{{.ID}}">
-              <label class="field task-name-field"><input name="task_name" value="{{.Name}}" placeholder=" " aria-label="タスク名"><span class="field-label">名前</span></label>
-              <label class="field task-remarks-field"><input name="task_remarks" value="{{.Remarks}}" placeholder=" " aria-label="タスク備考"><span class="field-label">備考</span></label>
-              <label class="field task-days-field"><input name="task_days" inputmode="decimal" step="0.1" min="0" value="{{.Days}}" placeholder=" " aria-label="タスク見積工数（人日）"><span class="field-label">見積（人日）</span></label>
-              <button type="button" class="remove-task secondary">削除</button>
+              <label class="field task-name-field"><input name="task_name" value="{{.Name}}" placeholder=" " aria-label="{{t "projects.task_name"}}"><span class="field-label">{{t "common.name"}}</span></label>
+              <label class="field task-remarks-field"><input name="task_remarks" value="{{.Remarks}}" placeholder=" " aria-label="{{t "projects.task_remarks"}}"><span class="field-label">{{t "common.remarks"}}</span></label>
+              <label class="field task-days-field"><input name="task_days" inputmode="decimal" step="0.1" min="0" value="{{.Days}}" placeholder=" " aria-label="{{t "projects.task_estimate_aria"}}"><span class="field-label">{{t "projects.task_estimate"}}</span></label>
+              <button type="button" class="remove-task secondary">{{t "common.delete"}}</button>
             </div>
             {{end}}
           </div>
-          <p><button type="button" class="add-task secondary">タスクを追加</button></p>
+          <p><button type="button" class="add-task secondary">{{t "projects.add_task"}}</button></p>
         </div>
       </div>
       {{end}}
     </div>
-    <p><button type="button" id="add-line" class="secondary">工程を追加</button></p>
-    <p class="note">見積工数は人日（0.1 刻み）です。スケジュール画面の割当と同じ単位です。予算を空にすると、予実画面ではアサインの予定原価を予算として表示します。</p>
-    <button type="submit" class="primary">登録</button>
+    <p><button type="button" id="add-line" class="secondary">{{t "processes.add"}}</button></p>
+    <p class="note">{{t "projects.estimate_note"}}</p>
+    <button type="submit" class="primary">{{t "common.register"}}</button>
   </form>
   <template id="line-row">
     <div class="project-line">
       <div class="line-process">
         <label class="field">
           <select name="process_id" class="process-select">
-            <option value="">選択</option>
+            <option value="">{{t "common.select"}}</option>
             {{range .Processes}}
             {{if .Active}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
             {{end}}
           </select>
-          <span class="field-label">工程</span>
+          <span class="field-label">{{t "schedule.col_process"}}</span>
         </label>
       </div>
       <div class="line-dates">
-        <label class="field"><input type="date" name="line_start"><span class="field-label">開始</span></label>
-        <label class="field"><input type="date" name="line_end"><span class="field-label">終了</span></label>
+        <label class="field"><input type="text" data-picker="date" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" maxlength="10" name="line_start"><span class="field-label">{{t "common.start"}}</span></label>
+        <label class="field"><input type="text" data-picker="date" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" maxlength="10" name="line_end"><span class="field-label">{{t "common.end"}}</span></label>
       </div>
       <div class="line-amounts">
         <div class="field field-display line-days-field">
           <input type="hidden" name="line_days" class="line-days-input" value="0.0">
           <span class="field-value line-days-sum">0.0</span>
-          <span class="field-label">合計（人日）</span>
+          <span class="field-label">{{t "projects.line_total"}}</span>
         </div>
-        <label class="field"><input class="yen-input" name="line_budget" inputmode="numeric" placeholder=" "><span class="field-label">予算</span></label>
+        <label class="field"><input class="yen-input" name="line_budget" inputmode="numeric" placeholder=" "><span class="field-label">{{t "projects.budget"}}</span></label>
       </div>
       <div class="line-remove">
-        <button type="button" class="remove-line secondary">行削除</button>
+        <button type="button" class="remove-line secondary">{{t "projects.remove_line"}}</button>
       </div>
       <div class="line-tasks">
-        <h3>タスク</h3>
+        <h3>{{t "schedule.col_task"}}</h3>
         <div class="task-list">
           <div class="task-row">
             <div class="task-move">
-              <button type="button" class="secondary move-btn move-task-up" aria-label="上へ" disabled><span class="move-icon move-up" aria-hidden="true"></span></button>
-              <button type="button" class="secondary move-btn move-task-down" aria-label="下へ" disabled><span class="move-icon move-down" aria-hidden="true"></span></button>
+              <button type="button" class="secondary move-btn move-task-up" aria-label="{{t "common.move_up"}}" disabled><span class="move-icon move-up" aria-hidden="true"></span></button>
+              <button type="button" class="secondary move-btn move-task-down" aria-label="{{t "common.move_down"}}" disabled><span class="move-icon move-down" aria-hidden="true"></span></button>
             </div>
             <input type="hidden" name="task_process_id" class="task-process-id" value="">
             <input type="hidden" name="task_id" value="">
-            <label class="field task-name-field"><input name="task_name" placeholder=" " aria-label="タスク名"><span class="field-label">名前</span></label>
-            <label class="field task-remarks-field"><input name="task_remarks" placeholder=" " aria-label="タスク備考"><span class="field-label">備考</span></label>
-            <label class="field task-days-field"><input name="task_days" inputmode="decimal" step="0.1" min="0" placeholder=" " aria-label="タスク見積工数（人日）"><span class="field-label">見積（人日）</span></label>
-            <button type="button" class="remove-task secondary">削除</button>
+            <label class="field task-name-field"><input name="task_name" placeholder=" " aria-label="{{t "projects.task_name"}}"><span class="field-label">{{t "common.name"}}</span></label>
+            <label class="field task-remarks-field"><input name="task_remarks" placeholder=" " aria-label="{{t "projects.task_remarks"}}"><span class="field-label">{{t "common.remarks"}}</span></label>
+            <label class="field task-days-field"><input name="task_days" inputmode="decimal" step="0.1" min="0" placeholder=" " aria-label="{{t "projects.task_estimate_aria"}}"><span class="field-label">{{t "projects.task_estimate"}}</span></label>
+            <button type="button" class="remove-task secondary">{{t "common.delete"}}</button>
           </div>
         </div>
-        <p><button type="button" class="add-task secondary">タスクを追加</button></p>
+        <p><button type="button" class="add-task secondary">{{t "projects.add_task"}}</button></p>
       </div>
     </div>
   </template>
   <template id="task-row">
     <div class="task-row">
       <div class="task-move">
-        <button type="button" class="secondary move-btn move-task-up" aria-label="上へ"><span class="move-icon move-up" aria-hidden="true"></span></button>
-        <button type="button" class="secondary move-btn move-task-down" aria-label="下へ"><span class="move-icon move-down" aria-hidden="true"></span></button>
+        <button type="button" class="secondary move-btn move-task-up" aria-label="{{t "common.move_up"}}"><span class="move-icon move-up" aria-hidden="true"></span></button>
+        <button type="button" class="secondary move-btn move-task-down" aria-label="{{t "common.move_down"}}"><span class="move-icon move-down" aria-hidden="true"></span></button>
       </div>
       <input type="hidden" name="task_process_id" class="task-process-id" value="">
       <input type="hidden" name="task_id" value="">
-      <label class="field task-name-field"><input name="task_name" placeholder=" " aria-label="タスク名"><span class="field-label">名前</span></label>
-      <label class="field task-remarks-field"><input name="task_remarks" placeholder=" " aria-label="タスク備考"><span class="field-label">備考</span></label>
-      <label class="field task-days-field"><input name="task_days" inputmode="decimal" step="0.1" min="0" placeholder=" " aria-label="タスク見積工数（人日）"><span class="field-label">見積（人日）</span></label>
-      <button type="button" class="remove-task secondary">削除</button>
+      <label class="field task-name-field"><input name="task_name" placeholder=" " aria-label="{{t "projects.task_name"}}"><span class="field-label">{{t "common.name"}}</span></label>
+      <label class="field task-remarks-field"><input name="task_remarks" placeholder=" " aria-label="{{t "projects.task_remarks"}}"><span class="field-label">{{t "common.remarks"}}</span></label>
+      <label class="field task-days-field"><input name="task_days" inputmode="decimal" step="0.1" min="0" placeholder=" " aria-label="{{t "projects.task_estimate_aria"}}"><span class="field-label">{{t "projects.task_estimate"}}</span></label>
+      <button type="button" class="remove-task secondary">{{t "common.delete"}}</button>
     </div>
   </template>
   <script src="/static/project_form.js"></script>
   {{if not .IsNew}}
   <section class="danger">
-    <h2>削除</h2>
-    <p>プロジェクト番号を入力すると、工程、タスク、アサイン、実績も削除します。</p>
+    <h2>{{t "common.delete"}}</h2>
+    <p>{{t "projects.delete_note"}}</p>
     <form method="post" action="/projects/{{.Project.ID}}/delete" class="person-delete">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
-      <input name="confirm_code" placeholder="プロジェクト番号" required>
-      <button type="submit" class="danger">削除</button>
+      <input name="confirm_code" placeholder="{{t "projects.code"}}" aria-label="{{t "projects.code"}}" required>
+      <button type="submit" class="danger">{{t "common.delete"}}</button>
     </form>
   </section>
   {{end}}

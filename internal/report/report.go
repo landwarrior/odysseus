@@ -61,8 +61,12 @@ type TaskRow struct {
 
 // PersonRow はアサインの予実です。請負は工程ごとに1行、準委任は案件内で人材1行にまとめます。
 // RateKind は hourly（請負）または monthly（準委任）です。
+// 準委任の行では ProcessNames と RoleNames に、まとめた工程名と役割名を並べます。
+// ProcessName と RoleName はそれを「、」でつないだものです。画面は言語に合わせて自分でつなぎます。
 type PersonRow struct {
 	ProcessName      string
+	ProcessNames     []string
+	RoleNames        []string
 	PersonID         string
 	PersonName       string
 	PersonCode       string
@@ -271,8 +275,10 @@ func BuildWithContext(b store.Bundle, peers []store.Bundle, asOf time.Time) Repo
 			agg.row.ProcessName = "—"
 		} else {
 			agg.row.ProcessName = strings.Join(agg.procs, "、")
+			agg.row.ProcessNames = agg.procs
 		}
 		agg.row.RoleName = strings.Join(agg.roles, "、")
+		agg.row.RoleNames = agg.roles
 		rep.PlannedCostYen += agg.row.PlannedCostYen
 		rep.ActualCostYen += agg.row.ActualCostYen
 		rep.RemainingCostYen += agg.row.RemainingCostYen

@@ -45,7 +45,7 @@
     }
     header.classList.remove("nav-open");
     toggle.setAttribute("aria-expanded", "false");
-    toggle.setAttribute("aria-label", "メニューを開く");
+    toggle.setAttribute("aria-label", toggle.getAttribute("data-label-open") || "");
   }
 
   function setupHeaderMenus() {
@@ -61,7 +61,7 @@
       toggle.addEventListener("click", function () {
         var open = header.classList.toggle("nav-open");
         toggle.setAttribute("aria-expanded", open ? "true" : "false");
-        toggle.setAttribute("aria-label", open ? "メニューを閉じる" : "メニューを開く");
+        toggle.setAttribute("aria-label", toggle.getAttribute(open ? "data-label-close" : "data-label-open") || "");
         if (open && userMenu) {
           userMenu.removeAttribute("open");
         }

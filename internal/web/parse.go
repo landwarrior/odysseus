@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"odysseus/internal/calc"
+	"odysseus/internal/i18n"
 )
 
 // formText は r のフォームから key の値を読み、前後の空白を除きます。
@@ -20,20 +21,20 @@ func validStatus(status string) bool {
 	return status == "planning" || status == "active" || status == "closed"
 }
 
-// normalizeDate は raw を YYYY-MM-DD に整えます。スラッシュ区切りも受けます。
-// required が真で raw が空なら、エラーメッセージを返します。正常時のメッセージは空です。
-func normalizeDate(raw string, required bool) (string, string) {
+// normalizeDate は raw を YYYY-MM-DD に整えます。スラッシュやドット区切り、月日の 0 埋めなし（2026/4/1）も受けます。
+// required が真で raw が空なら、loc の言語のエラーメッセージを返します。正常時のメッセージは空です。
+func normalizeDate(loc *i18n.Locale, raw string, required bool) (string, string) {
 	s := strings.TrimSpace(raw)
 	if s == "" {
 		if required {
-			return "", "日付を入力してください。"
+			return "", loc.T("validate.date_required")
 		}
 		return "", ""
 	}
-	s = strings.ReplaceAll(s, "/", "-")
-	t, err := time.Parse("2006-01-02", s)
+	s = strings.NewReplacer("/", "-", ".", "-").Replace(s)
+	t, err := time.Parse("2006-1-2", s)
 	if err != nil {
-		return "", "日付は YYYY-MM-DD で入力してください。"
+		return "", loc.T("validate.date_format")
 	}
 	return t.Format("2006-01-02"), ""
 }
@@ -47,74 +48,74 @@ func normalizeMonth(raw string) (string, bool) {
 	return t.Format("2006-01"), true
 }
 
-// dateOrder は end が start より前なら、startLabel と endLabel を使ったエラーメッセージを返します。
+// dateOrder は end が start より前なら、startLabel と endLabel を使った loc の言語のエラーメッセージを返します。
 // どちらかが空、または順序が正しければ空文字です。
-func dateOrder(start, end, startLabel, endLabel string) string {
+func dateOrder(loc *i18n.Locale, start, end, startLabel, endLabel string) string {
 	if start != "" && end != "" && end < start {
-		return endLabel + "は" + startLabel + "以降にしてください。"
+		return loc.T("validate.date_order", "start", startLabel, "end", endLabel)
 	}
 	return ""
 }
 
-// limitRunes は s が n 文字を超えていれば、label を含むエラーメッセージを返します。
-func limitRunes(s, label string, n int) string {
+// limitRunes は s が n 文字を超えていれば、label を含む loc の言語のエラーメッセージを返します。
+func limitRunes(loc *i18n.Locale, s, label string, n int) string {
 	if utf8.RuneCountInString(s) > n {
-		return label + "が長すぎます。"
+		return loc.T("validate.too_long", "label", label, "max", n)
 	}
 	return ""
 }
 
 // parseOptionalHours は raw（時間。0.1 刻み）を分にします。空なら 0 と空メッセージです。
-func parseOptionalHours(raw string) (int64, string) {
+func parseOptionalHours(loc *i18n.Locale, raw string) (int64, string) {
 	minutes, err := calc.ParseHours(raw)
 	if errors.Is(err, calc.ErrEmpty) {
 		return 0, ""
 	}
 	if err != nil {
-		return 0, "時間は 0.1 単位で入力してください。"
+		return 0, loc.T("validate.hours_step")
 	}
 	return minutes, ""
 }
 
 // parseOptionalPersonDays は raw（人日。0.1 刻み）を分にします。空なら 0 と空メッセージです。
 // standardMinutes は 1 人日の分数です。
-func parseOptionalPersonDays(raw string, standardMinutes int64) (int64, string) {
+func parseOptionalPersonDays(loc *i18n.Locale, raw string, standardMinutes int64) (int64, string) {
 	minutes, err := calc.ParsePersonDays(raw, standardMinutes)
 	if errors.Is(err, calc.ErrEmpty) {
 		return 0, ""
 	}
 	if err != nil {
-		return 0, "見積工数は 0.1 人日単位で入力してください。"
+		return 0, loc.T("validate.estimate_step")
 	}
 	return minutes, ""
 }
 
 // parseRequiredHours は raw を、0 より大きい分にします。空や 0 はエラーです。
-func parseRequiredHours(raw string) (int64, string) {
+func parseRequiredHours(loc *i18n.Locale, raw string) (int64, string) {
 	minutes, err := calc.ParseHours(raw)
 	if err != nil || minutes <= 0 {
-		return 0, "予定時間を入力してください。"
+		return 0, loc.T("validate.planned_hours_required")
 	}
 	if minutes > 100000*60 {
-		return 0, "予定時間が大きすぎます。"
+		return 0, loc.T("validate.planned_hours_too_large")
 	}
 	return minutes, ""
 }
 
 // passwordIssue は password の長さを見ます。required が偽で空なら問題なしです。
-// 短い、または bcrypt が扱える 72 バイトを超えるときはメッセージを返します。
-func passwordIssue(password string, required bool) string {
+// 短い、または bcrypt が扱える 72 バイトを超えるときは loc の言語のメッセージを返します。
+func passwordIssue(loc *i18n.Locale, password string, required bool) string {
 	if password == "" {
 		if required {
-			return "パスワードを入力してください。"
+			return loc.T("validate.password_required")
 		}
 		return ""
 	}
 	if utf8.RuneCountInString(password) < 8 {
-		return "パスワードは 8 文字以上にしてください。"
+		return loc.T("validate.password_short")
 	}
 	if len(password) > 72 {
-		return "パスワードが長すぎます。"
+		return loc.T("validate.password_long")
 	}
 	return ""
 }

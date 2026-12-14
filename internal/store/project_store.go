@@ -376,7 +376,7 @@ func (s *Store) DeleteAssignment(ctx context.Context, assignmentID string) error
 }
 
 // RecalcPlannedCosts は projectID の予定原価を、各アサインの開始日時点の単価と単価種別で計算し直します。
-// updated は更新した件数、missingNames は単価が無くて見送った人の表示名です。
+// updated は更新した件数、missingNames は単価が無くて見送った人の「人材名 / 役割名 (単価種別)」です。
 func (s *Store) RecalcPlannedCosts(ctx context.Context, projectID string) (updated int, missingNames []string, err error) {
 	assignments, err := s.ListAssignmentsByProject(ctx, projectID)
 	if err != nil {
@@ -389,7 +389,7 @@ func (s *Store) RecalcPlannedCosts(ctx context.Context, projectID string) (updat
 		}
 		cost, okCost := plannedCostForKind(a.StartDate, a.EndDate, a.RateKind, rate, ok)
 		if !okCost {
-			missingNames = append(missingNames, a.PersonName+" / "+a.RoleName+"（"+RateKindLabel(a.RateKind)+"）")
+			missingNames = append(missingNames, a.PersonName+" / "+a.RoleName+" ("+a.RateKind+")")
 			continue
 		}
 		if _, err := s.db.Exec(ctx, `UPDATE assignment SET planned_cost_yen = ?, updated_at = ? WHERE id = ?`, cost, now(), a.ID); err != nil {

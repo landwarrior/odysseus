@@ -2,19 +2,19 @@
 {{template "head" .}}
 {{template "nav" .}}
 <main class="time-page">
-  <h1>実績登録</h1>
+  <h1>{{t "time.title"}}</h1>
   {{template "alerts" .}}
-  <p class="note">日付を選び、アサイン中の全案件へその日の実績を一度に登録します。空欄または 0 にすると、その欄の実績を消します。入力できるのは各アサインの期間内です。時間は 0.1 刻みで、1 日の合計は 24 時間までです。</p>
+  <p class="note">{{t "time.note"}}</p>
 
   <form method="get" action="/time" class="time-toolbar">
     <div class="time-toolbar-row">
       <div class="time-date-group">
-        <a class="button secondary time-date-nav" href="/time?date={{.PrevDate}}{{if .PersonID}}&amp;person={{.PersonID}}{{end}}">前日</a>
+        <a class="button secondary time-date-nav" href="/time?date={{.PrevDate}}{{if .PersonID}}&amp;person={{.PersonID}}{{end}}">{{t "time.prev_day"}}</a>
         <label class="field time-date-field">
-          <input type="date" name="date" value="{{.Date}}" required data-autosubmit>
-          <span class="field-label">日付</span>
+          <input type="text" data-picker="date" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" maxlength="10" name="date" value="{{.Date}}" required data-autosubmit>
+          <span class="field-label">{{t "common.date"}}</span>
         </label>
-        <a class="button secondary time-date-nav" href="/time?date={{.NextDate}}{{if .PersonID}}&amp;person={{.PersonID}}{{end}}">翌日</a>
+        <a class="button secondary time-date-nav" href="/time?date={{.NextDate}}{{if .PersonID}}&amp;person={{.PersonID}}{{end}}">{{t "time.next_day"}}</a>
       </div>
       {{if .CanPickPerson}}
       <label class="field time-person-field">
@@ -23,16 +23,16 @@
           <option value="{{.ID}}" {{if eq .ID $.PersonID}}selected{{end}}>{{.Code}} {{.Name}}</option>
           {{end}}
         </select>
-        <span class="field-label">人材</span>
+        <span class="field-label">{{t "assign.person"}}</span>
       </label>
       {{else if .ShowPerson}}
-      {{range .People}}{{if eq .ID $.PersonID}}<p class="note time-person">入力対象: {{.Code}} {{.Name}}</p>{{end}}{{end}}
+      {{range .People}}{{if eq .ID $.PersonID}}<p class="note time-person">{{t "time.target_person" "code" .Code "name" .Name}}</p>{{end}}{{end}}
       {{end}}
     </div>
   </form>
 
   {{if not .Groups}}
-  <p>この日に入力できる工程はありません。</p>
+  <p>{{t "time.no_processes"}}</p>
   {{else}}
   <form method="post" action="/time" class="time-entry-form" data-time-base="{{.HiddenDayTotal}}">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -45,14 +45,14 @@
         {{range .Processes}}
         <div class="time-process">
           <h3>{{.ProcessName}}</h3>
-          <p class="time-period">アサイン期間: {{.Period}}</p>
+          <p class="time-period">{{t "time.assignment_period" "period" .Period}}</p>
           <div class="time-rows">
             {{range .Columns}}
             <div class="time-row">
               <span class="time-row-label">{{.Label}}</span>
               <div class="time-row-side">
                 <label class="time-hours">
-                  <span class="visually-hidden">{{.Label}}の時間</span>
+                  <span class="visually-hidden">{{t "time.hours_of" "label" .Label}}</span>
                   <input
                     name="minutes_{{.Key}}"
                     type="number"
@@ -61,7 +61,7 @@
                     inputmode="decimal"
                     value="{{index $.Cells .Key}}"
                   >
-                  <span class="time-unit">時間</span>
+                  <span class="time-unit">{{t "time.hours_unit"}}</span>
                 </label>
               </div>
             </div>
@@ -73,15 +73,15 @@
     </details>
     {{end}}
     <div class="time-actions">
-      <p class="time-day-total" aria-live="polite">この日の合計: <strong><span data-time-total>{{.DayTotal}}</span></strong> 時間</p>
-      <button type="submit" class="primary">登録</button>
+      <p class="time-day-total" aria-live="polite">{{th "time.day_total_html" "total" .DayTotal}}</p>
+      <button type="submit" class="primary">{{t "common.register"}}</button>
     </div>
   </form>
   <script src="/static/time.js"></script>
   {{end}}
 
   {{if .SavedDates}}
-  <h2>この月に実績がある日</h2>
+  <h2>{{t "time.saved_dates"}}</h2>
   <p class="time-saved-dates">
     {{range .SavedDates}}
     <a href="/time?date={{.}}{{if $.PersonID}}&amp;person={{$.PersonID}}{{end}}"{{if eq . $.Date}} class="current"{{end}}>{{.}}</a>
@@ -91,9 +91,9 @@
 
   {{if .CanExport}}
   <section class="time-export">
-    <h2>Excel出力</h2>
-    <p class="note">表示日が含まれる月（{{.ExportMonth}}）の実績を、月初から月末までの日別で出力します。シートは案件別の「サマリ」と、タスク別の「詳細」です。</p>
-    <a class="button secondary" href="/time/export?date={{.Date}}{{if .PersonID}}&amp;person={{.PersonID}}{{end}}">当月の実績をExcel出力</a>
+    <h2>{{t "time.export_title"}}</h2>
+    <p class="note">{{t "time.export_note" "month" .ExportMonth}}</p>
+    <a class="button secondary" href="/time/export?date={{.Date}}{{if .PersonID}}&amp;person={{.PersonID}}{{end}}">{{t "time.export_button"}}</a>
   </section>
   {{end}}
 </main>

@@ -4,11 +4,11 @@ import (
 	"errors"
 	"net/http"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
 	"odysseus/internal/calc"
+	"odysseus/internal/i18n"
 	"odysseus/internal/report"
 	"odysseus/internal/store"
 )
@@ -55,7 +55,7 @@ type projectPage struct {
 // handleProjectNew は空の案件作成画面を出します。初期状態は進行中です。
 func (s *Server) handleProjectNew(w http.ResponseWriter, r *http.Request) {
 	s.renderProject(w, r, projectPage{
-		base: s.page(w, r, "プロジェクト作成"), IsNew: true,
+		base: s.page(w, r, "projects.new_title"), IsNew: true,
 		Project: store.Project{Status: "active"}, Lines: []lineForm{{Tasks: []taskForm{{}}}},
 	}, http.StatusOK)
 }
@@ -66,7 +66,7 @@ func (s *Server) handleProjectCreate(w http.ResponseWriter, r *http.Request) {
 	project, lines, forms, msg := s.readProject(r, "")
 	me := personFrom(r)
 	managerIDs := withDefaultManager(r.Form["manager_id"], me)
-	failPage := projectPage{base: s.page(w, r, "プロジェクト作成"), Project: project, Lines: forms, IsNew: true}
+	failPage := projectPage{base: s.page(w, r, "projects.new_title"), Project: project, Lines: forms, IsNew: true}
 	if msg != "" {
 		s.renderProject(w, r, failPage, http.StatusBadRequest, msg)
 		return
@@ -77,14 +77,14 @@ func (s *Server) handleProjectCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := s.store.SaveProjectAll(r.Context(), project, lines, s.projectTasks(forms), managerIDs)
 	if err != nil {
-		if msg := projectSaveWarning(err); msg != "" {
+		if msg := projectSaveWarning(s.locale(r), err); msg != "" {
 			s.renderProject(w, r, failPage, http.StatusBadRequest, msg)
 			return
 		}
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
-	s.redirect(w, r, "/projects/"+id, "登録しました。")
+	s.redirect(w, r, "/projects/"+id, s.T(r, "flash.saved"))
 }
 
 // withDefaultManager は me が責任者権限を持つとき、ids に me.ID を足して返します。
@@ -109,7 +109,7 @@ func (s *Server) validateManagerIDs(r *http.Request, personIDs []string) string 
 	}
 	people, err := s.store.ListPeople(r.Context())
 	if err != nil {
-		return "責任者の確認に失敗しました。"
+		return s.T(r, "projects.manager_check_failed")
 	}
 	ok := map[string]bool{}
 	for _, p := range people {
@@ -122,7 +122,7 @@ func (s *Server) validateManagerIDs(r *http.Request, personIDs []string) string 
 			continue
 		}
 		if !ok[id] {
-			return "責任者に選べない人材が含まれています。"
+			return s.T(r, "projects.manager_not_allowed")
 		}
 	}
 	return ""
@@ -136,11 +136,11 @@ func (s *Server) handleProjectEdit(w http.ResponseWriter, r *http.Request) {
 	}
 	forms, err := s.lineFormsWithTasks(r, project.ID, lines)
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	s.renderProject(w, r, projectPage{
-		base: s.page(w, r, "プロジェクト編集"), Project: project, Lines: forms, CanManage: true,
+		base: s.page(w, r, "projects.edit_title"), Project: project, Lines: forms, CanManage: true,
 	}, http.StatusOK)
 }
 
@@ -149,7 +149,7 @@ func (s *Server) handleProjectEdit(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	project, lines, forms, msg := s.readProject(r, id)
-	page := projectPage{base: s.page(w, r, "プロジェクト編集"), Project: project, Lines: forms, CanManage: true}
+	page := projectPage{base: s.page(w, r, "projects.edit_title"), Project: project, Lines: forms, CanManage: true}
 	if msg != "" {
 		s.renderProject(w, r, page, http.StatusBadRequest, msg)
 		return
@@ -160,56 +160,56 @@ func (s *Server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := s.store.SaveProjectAll(r.Context(), project, lines, s.projectTasks(forms), managerIDs); err != nil {
-		if msg := projectSaveWarning(err); msg != "" {
+		if msg := projectSaveWarning(s.locale(r), err); msg != "" {
 			s.renderProject(w, r, page, http.StatusBadRequest, msg)
 			return
 		}
 		if errors.Is(err, store.ErrNotFound) {
-			http.Error(w, "見つかりません。", http.StatusNotFound)
+			http.Error(w, s.T(r, "error.not_found"), http.StatusNotFound)
 			return
 		}
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
-	s.redirect(w, r, "/projects/"+id, "登録しました。")
+	s.redirect(w, r, "/projects/"+id, s.T(r, "flash.saved"))
 }
 
 // handleProjectDelete は、確認用のプロジェクト番号が一致したときだけ案件を削除します。
 func (s *Server) handleProjectDelete(w http.ResponseWriter, r *http.Request) {
 	project, err := s.store.GetProject(r.Context(), r.PathValue("id"))
 	if errors.Is(err, store.ErrNotFound) {
-		http.Error(w, "見つかりません。", http.StatusNotFound)
+		http.Error(w, s.T(r, "error.not_found"), http.StatusNotFound)
 		return
 	}
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	if formText(r, "confirm_code") != project.Code {
-		s.redirectWarn(w, r, "/projects/"+project.ID, "削除するにはプロジェクト番号を正しく入力してください。")
+		s.redirectWarn(w, r, "/projects/"+project.ID, s.T(r, "projects.delete_code_mismatch"))
 		return
 	}
 	if err := s.store.DeleteProject(r.Context(), project.ID); err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
-	s.redirect(w, r, "/projects", "削除しました。")
+	s.redirect(w, r, "/projects", s.T(r, "flash.deleted"))
 }
 
 // loadProject はパスの案件と工程明細を読みます。無ければ 404 で false です。
 func (s *Server) loadProject(w http.ResponseWriter, r *http.Request) (store.Project, []store.ProcessLine, bool) {
 	project, err := s.store.GetProject(r.Context(), r.PathValue("id"))
 	if errors.Is(err, store.ErrNotFound) {
-		http.Error(w, "見つかりません。", http.StatusNotFound)
+		http.Error(w, s.T(r, "error.not_found"), http.StatusNotFound)
 		return store.Project{}, nil, false
 	}
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return store.Project{}, nil, false
 	}
 	lines, err := s.store.ListProcessLines(r.Context(), project.ID)
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return store.Project{}, nil, false
 	}
 	return project, lines, true
@@ -223,34 +223,34 @@ func (s *Server) readProject(r *http.Request, id string) (store.Project, []store
 	}
 	var msg string
 	if project.Code == "" {
-		msg = "プロジェクト番号を入力してください。"
-	} else if m := limitRunes(project.Code, "プロジェクト番号", 32); m != "" {
+		msg = s.T(r, "projects.code_required")
+	} else if m := limitRunes(s.locale(r), project.Code, s.T(r, "projects.code"), 32); m != "" {
 		msg = m
 	}
 	if project.Name == "" {
-		msg = firstMsg(msg, "プロジェクト名を入力してください。")
-	} else if m := limitRunes(project.Name, "プロジェクト名", 128); m != "" {
+		msg = firstMsg(msg, s.T(r, "projects.name_required"))
+	} else if m := limitRunes(s.locale(r), project.Name, s.T(r, "projects.name"), 128); m != "" {
 		msg = firstMsg(msg, m)
 	}
 	if !validStatus(project.Status) {
-		msg = firstMsg(msg, "状態が不正です。")
+		msg = firstMsg(msg, s.T(r, "projects.bad_status"))
 	}
-	start, m := normalizeDate(r.FormValue("start_date"), false)
+	start, m := normalizeDate(s.locale(r), r.FormValue("start_date"), false)
 	msg = firstMsg(msg, m)
-	end, m := normalizeDate(r.FormValue("end_date"), false)
+	end, m := normalizeDate(s.locale(r), r.FormValue("end_date"), false)
 	msg = firstMsg(msg, m)
-	msg = firstMsg(msg, dateOrder(start, end, "開始日", "終了日"))
+	msg = firstMsg(msg, dateOrder(s.locale(r), start, end, s.T(r, "common.start_date"), s.T(r, "common.end_date")))
 	project.StartDate, project.EndDate = start, end
 	order, err := calc.ParseYen(r.FormValue("order_amount"))
 	if err != nil {
-		msg = firstMsg(msg, "受注金額は 0 以上の整数で入力してください。")
+		msg = firstMsg(msg, s.T(r, "projects.order_invalid"))
 	}
 	project.OrderAmount = order
 
 	forms := readLineForms(r)
 	processes, perr := s.store.ListProcesses(r.Context())
 	if perr != nil {
-		return project, nil, forms, "工程の取得に失敗しました。"
+		return project, nil, forms, s.T(r, "projects.process_load_failed")
 	}
 	allowed := map[string]store.Process{}
 	for _, process := range processes {
@@ -265,48 +265,48 @@ func (s *Server) readProject(r *http.Request, id string) (store.Project, []store
 			continue
 		}
 		if form.ProcessID == "" {
-			msg = firstMsg(msg, "工程を選択してください。")
+			msg = firstMsg(msg, s.T(r, "projects.process_required"))
 			continue
 		}
 		process, ok := allowed[form.ProcessID]
 		if !ok {
-			msg = firstMsg(msg, "工程が不正です。")
+			msg = firstMsg(msg, s.T(r, "projects.bad_process"))
 			continue
 		}
 		if seen[form.ProcessID] {
-			msg = firstMsg(msg, "同じ工程は 1 件だけにしてください。")
+			msg = firstMsg(msg, s.T(r, "projects.duplicate_process"))
 			continue
 		}
 		seen[form.ProcessID] = true
-		ls, m := normalizeDate(form.Start, false)
+		ls, m := normalizeDate(s.locale(r), form.Start, false)
 		msg = firstMsg(msg, m)
-		le, m := normalizeDate(form.End, false)
+		le, m := normalizeDate(s.locale(r), form.End, false)
 		msg = firstMsg(msg, m)
-		msg = firstMsg(msg, dateOrder(ls, le, process.Name+"の開始日", "終了日"))
+		msg = firstMsg(msg, dateOrder(s.locale(r), ls, le, s.T(r, "validate.process_start_date", "process", process.Name), s.T(r, "common.end_date")))
 		budget, berr := calc.ParseYen(form.Budget)
 		if berr != nil {
-			msg = firstMsg(msg, "予算は 0 以上の整数で入力してください。")
+			msg = firstMsg(msg, s.T(r, "projects.budget_invalid"))
 		}
 		var taskSum int64
 		for _, task := range form.Tasks {
 			if stringsTrim(task.Name) == "" {
 				continue
 			}
-			if m := limitRunes(stringsTrim(task.Name), "タスク名", 128); m != "" {
+			if m := limitRunes(s.locale(r), stringsTrim(task.Name), s.T(r, "projects.task_name"), 128); m != "" {
 				msg = firstMsg(msg, m)
 			}
-			if m := limitRunes(stringsTrim(task.Remarks), "タスク備考", 500); m != "" {
+			if m := limitRunes(s.locale(r), stringsTrim(task.Remarks), s.T(r, "projects.task_remarks"), 500); m != "" {
 				msg = firstMsg(msg, m)
 			}
-			taskMinutes, tm := parseOptionalPersonDays(task.Days, s.cfg.StandardMinutes)
+			taskMinutes, tm := parseOptionalPersonDays(s.locale(r), task.Days, s.cfg.StandardMinutes)
 			msg = firstMsg(msg, tm)
 			if taskMinutes > 100000*60 {
-				msg = firstMsg(msg, "タスクの見積工数が大きすぎます。")
+				msg = firstMsg(msg, s.T(r, "projects.task_estimate_too_large"))
 			}
 			taskSum += taskMinutes
 		}
 		if taskSum > 100000*60 {
-			msg = firstMsg(msg, "合計工数が大きすぎます。")
+			msg = firstMsg(msg, s.T(r, "projects.total_too_large"))
 		}
 		form.Days = calc.FormatPersonDays(taskSum, s.cfg.StandardMinutes)
 		lines = append(lines, store.LineWrite{
@@ -438,7 +438,7 @@ func (s *Server) projectTasks(forms []lineForm) map[string][]store.TaskWrite {
 			if name == "" {
 				continue
 			}
-			minutes, _ := parseOptionalPersonDays(task.Days, std)
+			minutes, _ := parseOptionalPersonDays(s.texts.Default(), task.Days, std)
 			writes = append(writes, store.TaskWrite{
 				ID: task.ID, Name: name, Remarks: stringsTrim(task.Remarks), PlannedMinutes: minutes,
 			})
@@ -451,18 +451,18 @@ func (s *Server) projectTasks(forms []lineForm) map[string][]store.TaskWrite {
 	return byProcess
 }
 
-// projectSaveWarning は案件保存の err が利用者の入力で直せるものなら、その警告文を返します。そうでなければ空です。
-func projectSaveWarning(err error) string {
+// projectSaveWarning は案件保存の err が利用者の入力で直せるものなら、その警告文を loc の言語で返します。そうでなければ空です。
+func projectSaveWarning(loc *i18n.Locale, err error) string {
 	if errors.Is(err, store.ErrConflict) {
-		return "このプロジェクト番号は既に使われています。"
+		return loc.T("projects.code_conflict")
 	}
 	var task *store.TaskInUseError
 	if errors.As(err, &task) {
-		return "タスク「" + task.Name + "」は実績があるため削除できません。"
+		return loc.T("projects.task_has_time", "name", task.Name)
 	}
 	var used *store.InUseError
 	if errors.As(err, &used) {
-		return used.Name + " はアサインがあるため外せません。先にアサインを削除してください。"
+		return loc.T("projects.process_has_assignments", "name", used.Name)
 	}
 	return ""
 }
@@ -487,7 +487,7 @@ func (s *Server) renderProject(w http.ResponseWriter, r *http.Request, page proj
 	}
 	processes, err := s.store.ListProcesses(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	page.Processes = selectableProcesses(processes, page.Lines)
@@ -502,7 +502,7 @@ func (s *Server) renderProject(w http.ResponseWriter, r *http.Request, page proj
 	}
 	managers, err := s.projectManagerOpts(r, page.Project.ID, page.IsNew, formSelected, me)
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	page.Managers = managers
@@ -550,7 +550,7 @@ func (s *Server) projectManagerOpts(r *http.Request, projectID string, isNew boo
 		}
 		label := p.Code + " " + p.FullName()
 		if !p.Active {
-			label += "（無効）"
+			label = s.T(r, "common.inactive_suffix", "label", label)
 		}
 		out = append(out, managerOpt{
 			ID: p.ID, Label: label, Selected: selected[p.ID],
@@ -643,17 +643,17 @@ func (s *Server) prepareAssign(w http.ResponseWriter, r *http.Request) (assignPa
 	}
 	assignments, err := s.store.ListAssignmentsByProject(r.Context(), project.ID)
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return assignPage{}, false
 	}
 	people, err := s.store.ListPeople(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return assignPage{}, false
 	}
 	roles, err := s.store.ListRoles(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return assignPage{}, false
 	}
 	byPerson := map[string][]store.Assignment{}
@@ -672,7 +672,7 @@ func (s *Server) prepareAssign(w http.ResponseWriter, r *http.Request) (assignPa
 		return a.PersonName < b.PersonName
 	})
 	page := assignPage{
-		base: s.page(w, r, "人材アサイン"), Project: project, CanManage: true,
+		base: s.page(w, r, "assign.title"), Project: project, CanManage: true,
 		People: activePersonOpts(people), Roles: activeRoleOpts(roles),
 		DefaultStart: project.StartDate, DefaultEnd: project.EndDate,
 	}
@@ -683,7 +683,7 @@ func (s *Server) prepareAssign(w http.ResponseWriter, r *http.Request) (assignPa
 		}
 		for _, a := range list {
 			group.Rows = append(group.Rows, assignRow{
-				Assignment: a, Roles: roleOpts(roles, a),
+				Assignment: a, Roles: roleOpts(s.locale(r), roles, a),
 			})
 		}
 		page.Groups = append(page.Groups, group)
@@ -702,7 +702,7 @@ func (s *Server) handleAssignCreate(w http.ResponseWriter, r *http.Request) {
 	projectID := r.PathValue("id")
 	processIDs := r.Form["project_process_id"]
 	if len(processIDs) == 0 {
-		s.redirectWarn(w, r, "/projects/"+projectID+"/assign", "担当する工程を1つ以上選んでください。")
+		s.redirectWarn(w, r, "/projects/"+projectID+"/assign", s.T(r, "assign.process_required"))
 		return
 	}
 	personID := formText(r, "person_id")
@@ -729,7 +729,7 @@ func (s *Server) handleAssignCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	existing, err := s.store.ListAssignmentsByProject(r.Context(), projectID)
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	taken := map[string]bool{}
@@ -740,7 +740,7 @@ func (s *Server) handleAssignCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, write := range writes {
 		if taken[write.ProjectProcessID] {
-			s.redirectWarn(w, r, "/projects/"+projectID+"/assign", "同じ人材が既に入っている工程があります。")
+			s.redirectWarn(w, r, "/projects/"+projectID+"/assign", s.T(r, "assign.duplicate_person"))
 			return
 		}
 	}
@@ -748,19 +748,19 @@ func (s *Server) handleAssignCreate(w http.ResponseWriter, r *http.Request) {
 	for _, write := range writes {
 		if _, err := s.store.CreateAssignment(r.Context(), write); err != nil {
 			if errors.Is(err, store.ErrConflict) {
-				s.redirectWarn(w, r, "/projects/"+projectID+"/assign", "同じ人材が既に入っている工程があります。")
+				s.redirectWarn(w, r, "/projects/"+projectID+"/assign", s.T(r, "assign.duplicate_person"))
 				return
 			}
-			s.fail(w, err)
+			s.fail(w, r, err)
 			return
 		}
 		created++
 	}
 	if created == 1 {
-		s.redirect(w, r, "/projects/"+projectID+"/assign", "登録しました。")
+		s.redirect(w, r, "/projects/"+projectID+"/assign", s.T(r, "flash.saved"))
 		return
 	}
-	s.redirect(w, r, "/projects/"+projectID+"/assign", "登録しました（"+strconv.Itoa(created)+" 件）。")
+	s.redirect(w, r, "/projects/"+projectID+"/assign", s.T(r, "assign.created_count", "count", created))
 }
 
 // handleAssignUpdate はパスのアサインをフォームの内容で更新し、予定原価を計算し直します。
@@ -780,13 +780,13 @@ func (s *Server) handleAssignUpdate(w http.ResponseWriter, r *http.Request) {
 	write.ProjectProcessID = assignment.ProjectProcessID
 	if err := s.store.UpdateAssignment(r.Context(), assignment.ID, write); err != nil {
 		if errors.Is(err, store.ErrConflict) {
-			s.redirectWarn(w, r, "/projects/"+projectID+"/assign", "この工程には、同じ人材が既にいます。")
+			s.redirectWarn(w, r, "/projects/"+projectID+"/assign", s.T(r, "assign.duplicate_person_one"))
 			return
 		}
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
-	s.redirect(w, r, "/projects/"+projectID+"/assign", "登録しました。")
+	s.redirect(w, r, "/projects/"+projectID+"/assign", s.T(r, "flash.saved"))
 }
 
 // handleAssignDelete はパスのアサインと、その実績を削除します。
@@ -796,21 +796,21 @@ func (s *Server) handleAssignDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.store.DeleteAssignment(r.Context(), assignment.ID); err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
-	s.redirect(w, r, "/projects/"+assignment.ProjectID+"/assign", "削除しました。")
+	s.redirect(w, r, "/projects/"+assignment.ProjectID+"/assign", s.T(r, "flash.deleted"))
 }
 
 // ownAssignment はパスのアサインが、同じパスの案件に属することを確認して返します。
 func (s *Server) ownAssignment(w http.ResponseWriter, r *http.Request) (store.Assignment, bool) {
 	assignment, err := s.store.GetAssignment(r.Context(), r.PathValue("aid"))
 	if errors.Is(err, store.ErrNotFound) || (err == nil && assignment.ProjectID != r.PathValue("id")) {
-		http.Error(w, "見つかりません。", http.StatusNotFound)
+		http.Error(w, s.T(r, "error.not_found"), http.StatusNotFound)
 		return store.Assignment{}, false
 	}
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return store.Assignment{}, false
 	}
 	return assignment, true
@@ -828,23 +828,23 @@ func (s *Server) readAssignmentValues(r *http.Request, projectID, assignmentID, 
 	if assignmentID == "" {
 		line, err := s.store.GetProcessLine(r.Context(), write.ProjectProcessID)
 		if err != nil || line.ProjectID != projectID {
-			return write, "工程が不正です。"
+			return write, s.T(r, "projects.bad_process")
 		}
 	}
-	start, msg := normalizeDate(startRaw, true)
+	start, msg := normalizeDate(s.locale(r), startRaw, true)
 	if msg != "" {
 		return write, msg
 	}
-	end, msg := normalizeDate(endRaw, true)
+	end, msg := normalizeDate(s.locale(r), endRaw, true)
 	if msg != "" {
 		return write, msg
 	}
-	if m := dateOrder(start, end, "開始日", "終了日"); m != "" {
+	if m := dateOrder(s.locale(r), start, end, s.T(r, "common.start_date"), s.T(r, "common.end_date")); m != "" {
 		return write, m
 	}
 	person, err := s.store.GetPerson(r.Context(), write.PersonID)
 	if err != nil {
-		return write, "人材が不正です。"
+		return write, s.T(r, "assign.bad_person")
 	}
 	if !person.Active {
 		allowed := false
@@ -853,12 +853,12 @@ func (s *Server) readAssignmentValues(r *http.Request, projectID, assignmentID, 
 			allowed = err == nil && current.PersonID == person.ID
 		}
 		if !allowed {
-			return write, "無効な人材は新しく割り当てられません。"
+			return write, s.T(r, "assign.inactive_person")
 		}
 	}
 	roles, err := s.store.ListRoles(r.Context())
 	if err != nil {
-		return write, "役割の取得に失敗しました。"
+		return write, s.T(r, "assign.role_load_failed")
 	}
 	var role store.Role
 	found := false
@@ -869,34 +869,34 @@ func (s *Server) readAssignmentValues(r *http.Request, projectID, assignmentID, 
 		}
 	}
 	if !found {
-		return write, "役割が不正です。"
+		return write, s.T(r, "assign.bad_role")
 	}
 	if !role.Active && assignmentID != "" {
 		current, err := s.store.GetAssignment(r.Context(), assignmentID)
 		if err != nil || current.RoleID != role.ID {
-			return write, "無効な役割は新しく割り当てられません。"
+			return write, s.T(r, "assign.inactive_role")
 		}
 	}
 	if !role.Active && assignmentID == "" {
-		return write, "無効な役割は新しく割り当てられません。"
+		return write, s.T(r, "assign.inactive_role")
 	}
 	rate, ok, err := s.store.FindRate(r.Context(), person.ID, role.ID, start)
 	if err != nil {
-		return write, "単価の取得に失敗しました。"
+		return write, s.T(r, "assign.rate_load_failed")
 	}
 	if !ok {
-		return write, "この開始日に、その役割の単価（時間または月間）がありません。"
+		return write, s.T(r, "assign.no_rate")
 	}
 	switch rateKind {
 	case store.RateKindHourly, store.RateKindMonthly:
 	default:
-		return write, "単価の種類（請負または準委任）を選んでください。"
+		return write, s.T(r, "assign.rate_kind_required")
 	}
 	if !store.RateKindOK(rateKind, rate, true) {
 		if rateKind == store.RateKindMonthly {
-			return write, "この開始日に月間単価がありません。準委任以外を選ぶか、単価を登録してください。"
+			return write, s.T(r, "assign.no_monthly_rate")
 		}
-		return write, "この開始日に時間単価がありません。請負以外を選ぶか、単価を登録してください。"
+		return write, s.T(r, "assign.no_hourly_rate")
 	}
 	write.StartDate = start
 	write.EndDate = end
@@ -911,26 +911,26 @@ func (s *Server) handleRecalc(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if _, err := s.store.GetProject(r.Context(), id); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			http.Error(w, "見つかりません。", http.StatusNotFound)
+			http.Error(w, s.T(r, "error.not_found"), http.StatusNotFound)
 			return
 		}
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	updated, missing, err := s.store.RecalcPlannedCosts(r.Context(), id)
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	if len(missing) > 0 {
-		s.redirectWarn(w, r, "/projects/"+id+"/forecast", "一部のアサインは開始日時点の単価がないため更新していません。")
+		s.redirectWarn(w, r, "/projects/"+id+"/forecast", s.T(r, "forecast.recalc_partial"))
 		return
 	}
 	if updated == 0 {
-		s.redirectWarn(w, r, "/projects/"+id+"/forecast", "再計算するアサインはありません。")
+		s.redirectWarn(w, r, "/projects/"+id+"/forecast", s.T(r, "forecast.recalc_none"))
 		return
 	}
-	s.redirect(w, r, "/projects/"+id+"/forecast", "予定原価を再計算しました。")
+	s.redirect(w, r, "/projects/"+id+"/forecast", s.T(r, "forecast.recalculated"))
 }
 
 // forecastPage は1案件の予実画面です。
@@ -945,20 +945,20 @@ type forecastPage struct {
 func (s *Server) handleForecast(w http.ResponseWriter, r *http.Request) {
 	bundle, err := s.store.LoadBundle(r.Context(), r.PathValue("id"))
 	if errors.Is(err, store.ErrNotFound) {
-		http.Error(w, "見つかりません。", http.StatusNotFound)
+		http.Error(w, s.T(r, "error.not_found"), http.StatusNotFound)
 		return
 	}
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	peers, err := s.store.ExpandMonthlyPeers(r.Context(), []store.Bundle{bundle})
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	page := forecastPage{
-		base:      s.page(w, r, "予実"),
+		base:      s.page(w, r, "forecast.title"),
 		Project:   bundle.Project,
 		CanManage: true,
 		Report:    report.BuildWithContext(bundle, peers, time.Time{}),
@@ -988,8 +988,8 @@ func activeRoleOpts(roles []store.Role) []opt {
 	return out
 }
 
-// roleOpts は有効な役割に加え、current の役割が無効でも選択肢に残します。
-func roleOpts(roles []store.Role, current store.Assignment) []opt {
+// roleOpts は有効な役割に加え、current の役割が無効でも選択肢に残します。無効の印は loc の言語です。
+func roleOpts(loc *i18n.Locale, roles []store.Role, current store.Assignment) []opt {
 	out := activeRoleOpts(roles)
 	for _, item := range out {
 		if item.ID == current.RoleID {
@@ -997,7 +997,7 @@ func roleOpts(roles []store.Role, current store.Assignment) []opt {
 		}
 	}
 	if current.RoleID != "" {
-		out = append(out, opt{ID: current.RoleID, Label: current.RoleName + "（無効）"})
+		out = append(out, opt{ID: current.RoleID, Label: loc.T("common.inactive_suffix", "label", current.RoleName)})
 	}
 	return out
 }

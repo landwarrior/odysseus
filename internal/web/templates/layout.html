@@ -1,6 +1,6 @@
 {{define "head"}}
 <!DOCTYPE html>
-<html lang="ja" data-theme="{{if .Theme}}{{.Theme}}{{else}}light{{end}}">
+<html lang="{{if .Lang}}{{.Lang}}{{else}}ja{{end}}" data-theme="{{if .Theme}}{{.Theme}}{{else}}light{{end}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,53 +8,77 @@
   <link rel="icon" href="/static/favicon.ico" sizes="any">
   <link rel="stylesheet" href="/static/app.css">
 </head>
-<body>
+<body data-picker-dialog="{{t "picker.dialog"}}" data-picker-month-dialog="{{t "picker.month_dialog"}}"
+  data-picker-prev-month="{{t "picker.prev_month"}}" data-picker-next-month="{{t "picker.next_month"}}"
+  data-picker-prev-year="{{t "picker.prev_year"}}" data-picker-next-year="{{t "picker.next_year"}}"
+  data-picker-prev-years="{{t "picker.prev_years"}}" data-picker-next-years="{{t "picker.next_years"}}"
+  data-picker-choose-month="{{t "picker.choose_month"}}" data-picker-choose-year="{{t "picker.choose_year"}}"
+  data-picker-today="{{t "picker.today"}}" data-picker-this-month="{{t "picker.this_month"}}"
+  data-picker-clear="{{t "picker.clear"}}" data-picker-close="{{t "picker.close"}}"
+  data-picker-open="{{t "picker.open_hint"}}">
 {{end}}
 
 {{define "nav"}}
 <header class="top">
   {{if and .Me (not .Me.MustChangePassword)}}
-  <button type="button" class="nav-toggle" aria-controls="site-nav" aria-expanded="false" aria-label="メニューを開く">
+  <button type="button" class="nav-toggle" aria-controls="site-nav" aria-expanded="false" aria-label="{{t "nav.open_menu"}}" data-label-open="{{t "nav.open_menu"}}" data-label-close="{{t "nav.close_menu"}}">
     <span class="hamburger" aria-hidden="true"></span>
   </button>
   {{end}}
   <a class="brand" href="/">Odysseus</a>
   {{if and .Me (not .Me.MustChangePassword)}}
   <nav id="site-nav" class="site-nav">
-    <a href="/">ホーム</a>
-    <a href="/time">実績</a>
-    <a href="/projects">プロジェクト</a>
+    <a href="/">{{t "nav.home"}}</a>
+    <a href="/time">{{t "nav.time"}}</a>
+    <a href="/projects">{{t "nav.projects"}}</a>
     {{if .Me.IsAdmin}}
-    <a href="/people">人材</a>
-    <a href="/roles">役割</a>
-    <a href="/processes">工程</a>
-    <a href="/holidays">祝日</a>
+    <a href="/people">{{t "nav.people"}}</a>
+    <a href="/roles">{{t "nav.roles"}}</a>
+    <a href="/processes">{{t "nav.processes"}}</a>
+    <a href="/holidays">{{t "nav.holidays"}}</a>
     {{end}}
   </nav>
   {{end}}
   {{if .Me}}
   <details class="user-menu" data-csrf="{{.CSRF}}">
-    <summary class="user-toggle" aria-label="{{.Me.FullName}}のメニュー">
+    <summary class="user-toggle" aria-label="{{t "nav.user_menu" "name" .Me.FullName}}">
       <span class="user-icon" aria-hidden="true"></span>
     </summary>
     <div class="user-panel">
       <p class="user-name">{{.Me.FullName}}</p>
-      <a href="/password">パスワード</a>
+      <a href="/password">{{t "nav.password"}}</a>
       <div class="theme-picker">
-        <span class="theme-label">テーマ</span>
-        <div class="theme-options" role="group" aria-label="テーマ">
-          <button type="button" class="theme-option" data-theme-value="light" aria-pressed="{{if eq .Theme "dark"}}false{{else}}true{{end}}">ライト</button>
-          <button type="button" class="theme-option" data-theme-value="dark" aria-pressed="{{if eq .Theme "dark"}}true{{else}}false{{end}}">ダーク</button>
+        <span class="theme-label">{{t "nav.theme"}}</span>
+        <div class="theme-options" role="group" aria-label="{{t "nav.theme"}}">
+          <button type="button" class="theme-option" data-theme-value="light" aria-pressed="{{if eq .Theme "dark"}}false{{else}}true{{end}}">{{t "nav.theme_light"}}</button>
+          <button type="button" class="theme-option" data-theme-value="dark" aria-pressed="{{if eq .Theme "dark"}}true{{else}}false{{end}}">{{t "nav.theme_dark"}}</button>
         </div>
       </div>
+      {{template "language_picker" .}}
       <form method="post" action="/logout">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
-        <button type="submit">ログアウト</button>
+        <button type="submit">{{t "nav.logout"}}</button>
       </form>
     </div>
   </details>
   {{end}}
 </header>
+{{end}}
+
+{{/* 表示言語の選択。選択肢は読み込めた言語ファイルの一覧。ログイン中は CSRF も送り、人材に保存する */}}
+{{define "language_picker"}}
+{{if .Locales}}
+<form method="post" action="/language" class="language-picker">
+  {{if .CSRF}}<input type="hidden" name="csrf" value="{{.CSRF}}">{{end}}
+  <input type="hidden" name="next" value="{{.Path}}">
+  <label class="language-label" for="language-select">{{t "nav.language"}}</label>
+  <select id="language-select" name="lang" data-autosubmit>
+    {{range .Locales}}<option value="{{.Tag}}" lang="{{.Tag}}"{{if eq .Tag $.Lang}} selected{{end}}>{{.Name}}</option>{{end}}
+  </select>
+  <noscript><button type="submit">{{t "nav.language_apply"}}</button></noscript>
+  <p class="language-note">{{t "nav.language_note"}}</p>
+</form>
+{{end}}
 {{end}}
 
 {{define "alerts"}}
@@ -66,20 +90,21 @@
 {{/* 案件まわりの共通導線。.Project がある画面から呼ぶ。編集・アサイン・予実は CanManage（管理者または責任者） */}}
 {{define "project_actions"}}
 <p class="actions">
-  <a class="button" href="/projects">一覧</a>
+  <a class="button" href="/projects">{{t "project_actions.list"}}</a>
   {{if .CanManage}}
-  <a class="button" href="/projects/{{.Project.ID}}">編集</a>
+  <a class="button" href="/projects/{{.Project.ID}}">{{t "project_actions.edit"}}</a>
   {{end}}
-  <a class="button" href="/projects/{{.Project.ID}}/schedule">スケジュール</a>
+  <a class="button" href="/projects/{{.Project.ID}}/schedule">{{t "project_actions.schedule"}}</a>
   {{if .CanManage}}
-  <a class="button" href="/projects/{{.Project.ID}}/assign">人材アサイン</a>
-  <a class="button" href="/projects/{{.Project.ID}}/forecast">予実</a>
+  <a class="button" href="/projects/{{.Project.ID}}/assign">{{t "project_actions.assign"}}</a>
+  <a class="button" href="/projects/{{.Project.ID}}/forecast">{{t "project_actions.forecast"}}</a>
   {{end}}
 </p>
 {{end}}
 
 {{define "foot"}}
 <script src="/static/app.js"></script>
+<script src="/static/datepicker.js"></script>
 </body>
 </html>
 {{end}}

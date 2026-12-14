@@ -42,7 +42,7 @@ type processView struct {
 func (s *Server) handleRoles(w http.ResponseWriter, r *http.Request) {
 	roles, err := s.store.ListRoles(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	views := make([]roleView, len(roles))
@@ -52,19 +52,19 @@ func (s *Server) handleRoles(w http.ResponseWriter, r *http.Request) {
 			First: i == 0, Last: i == len(roles)-1,
 		}
 	}
-	s.render(w, http.StatusOK, "roles", rolePage{base: s.page(w, r, "役割"), Roles: views})
+	s.render(w, http.StatusOK, "roles", rolePage{base: s.page(w, r, "roles.title"), Roles: views})
 }
 
 // handleRoleCreate はフォームの役割を、一覧の一番下に追加します。
 func (s *Server) handleRoleCreate(w http.ResponseWriter, r *http.Request) {
-	role, msg := readRole(r)
+	role, msg := s.readRole(r)
 	if msg != "" {
 		s.redirectWarn(w, r, "/roles", msg)
 		return
 	}
 	existing, err := s.store.ListRoles(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	var maxOrder int64
@@ -76,18 +76,18 @@ func (s *Server) handleRoleCreate(w http.ResponseWriter, r *http.Request) {
 	role.SortOrder = maxOrder + 10
 	if _, err := s.store.InsertRole(r.Context(), role); err != nil {
 		if errors.Is(err, store.ErrConflict) {
-			s.redirectWarn(w, r, "/roles", "同じ名前の役割が既にあります。")
+			s.redirectWarn(w, r, "/roles", s.T(r, "roles.name_conflict"))
 			return
 		}
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
-	s.redirect(w, r, "/roles", "登録しました。")
+	s.redirect(w, r, "/roles", s.T(r, "flash.saved"))
 }
 
 // handleRoleUpdate はパスの役割の名前と有効フラグを更新します。並び順は変えません。
 func (s *Server) handleRoleUpdate(w http.ResponseWriter, r *http.Request) {
-	role, msg := readRole(r)
+	role, msg := s.readRole(r)
 	if msg != "" {
 		s.redirectWarn(w, r, "/roles", msg)
 		return
@@ -95,44 +95,44 @@ func (s *Server) handleRoleUpdate(w http.ResponseWriter, r *http.Request) {
 	current, err := s.findRole(r, r.PathValue("id"))
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			http.Error(w, "見つかりません。", http.StatusNotFound)
+			http.Error(w, s.T(r, "error.not_found"), http.StatusNotFound)
 			return
 		}
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	role.ID = current.ID
 	role.SortOrder = current.SortOrder
 	if err := s.store.UpdateRole(r.Context(), role); err != nil {
 		if errors.Is(err, store.ErrConflict) {
-			s.redirectWarn(w, r, "/roles", "同じ名前の役割が既にあります。")
+			s.redirectWarn(w, r, "/roles", s.T(r, "roles.name_conflict"))
 			return
 		}
 		if errors.Is(err, store.ErrNotFound) {
-			http.Error(w, "見つかりません。", http.StatusNotFound)
+			http.Error(w, s.T(r, "error.not_found"), http.StatusNotFound)
 			return
 		}
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
-	s.redirect(w, r, "/roles", "登録しました。")
+	s.redirect(w, r, "/roles", s.T(r, "flash.saved"))
 }
 
 // handleRoleDelete はパスの役割を、参照が無ければ削除します。
 func (s *Server) handleRoleDelete(w http.ResponseWriter, r *http.Request) {
 	if err := s.store.DeleteRole(r.Context(), r.PathValue("id")); err != nil {
 		if errors.Is(err, store.ErrInUse) {
-			s.redirectWarn(w, r, "/roles", "単価かアサインで使われているため削除できません。無効にしてください。")
+			s.redirectWarn(w, r, "/roles", s.T(r, "roles.in_use"))
 			return
 		}
 		if errors.Is(err, store.ErrNotFound) {
-			http.Error(w, "見つかりません。", http.StatusNotFound)
+			http.Error(w, s.T(r, "error.not_found"), http.StatusNotFound)
 			return
 		}
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
-	s.redirect(w, r, "/roles", "削除しました。")
+	s.redirect(w, r, "/roles", s.T(r, "flash.deleted"))
 }
 
 // handleRoleMove はパスの役割を、direction が up なら上へ、down なら下へ一つ動かします。
@@ -140,27 +140,27 @@ func (s *Server) handleRoleMove(w http.ResponseWriter, r *http.Request) {
 	direction := formText(r, "direction")
 	moved, err := s.store.MoveRole(r.Context(), r.PathValue("id"), direction)
 	if errors.Is(err, store.ErrNotFound) {
-		http.Error(w, "見つかりません。", http.StatusNotFound)
+		http.Error(w, s.T(r, "error.not_found"), http.StatusNotFound)
 		return
 	}
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	if !moved {
 		s.redirect(w, r, "/roles", "")
 		return
 	}
-	s.redirect(w, r, "/roles", "並び順を変更しました。")
+	s.redirect(w, r, "/roles", s.T(r, "flash.reordered"))
 }
 
 // readRole は r のフォームから、役割の名前と有効フラグを読みます。並び順は含みません。
-func readRole(r *http.Request) (store.Role, string) {
+func (s *Server) readRole(r *http.Request) (store.Role, string) {
 	role := store.Role{Name: formText(r, "name"), Active: checkbox(r, "active")}
 	if role.Name == "" {
-		return role, "名前を入力してください。"
+		return role, s.T(r, "validate.name_required")
 	}
-	if msg := limitRunes(role.Name, "名前", 32); msg != "" {
+	if msg := limitRunes(s.locale(r), role.Name, s.T(r, "common.name"), 32); msg != "" {
 		return role, msg
 	}
 	return role, ""
@@ -184,7 +184,7 @@ func (s *Server) findRole(r *http.Request, id string) (store.Role, error) {
 func (s *Server) handleProcesses(w http.ResponseWriter, r *http.Request) {
 	processes, err := s.store.ListProcesses(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	views := make([]processView, len(processes))
@@ -195,21 +195,21 @@ func (s *Server) handleProcesses(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.render(w, http.StatusOK, "processes", processPage{
-		base: s.page(w, r, "工程"), Processes: views,
-		Colors: schedule.PhaseColors, ColorLabels: schedule.PhaseColorLabels,
+		base: s.page(w, r, "processes.title"), Processes: views,
+		Colors: schedule.PhaseColors, ColorLabels: s.colorLabels(r),
 	})
 }
 
 // handleProcessCreate はフォームの工程を、一覧の一番下に追加します。
 func (s *Server) handleProcessCreate(w http.ResponseWriter, r *http.Request) {
-	process, msg := readProcess(r)
+	process, msg := s.readProcess(r)
 	if msg != "" {
 		s.redirectWarn(w, r, "/processes", msg)
 		return
 	}
 	existing, err := s.store.ListProcesses(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	var maxOrder int64
@@ -221,18 +221,18 @@ func (s *Server) handleProcessCreate(w http.ResponseWriter, r *http.Request) {
 	process.SortOrder = maxOrder + 10
 	if _, err := s.store.InsertProcess(r.Context(), process); err != nil {
 		if errors.Is(err, store.ErrConflict) {
-			s.redirectWarn(w, r, "/processes", "同じ名前の工程が既にあります。")
+			s.redirectWarn(w, r, "/processes", s.T(r, "processes.name_conflict"))
 			return
 		}
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
-	s.redirect(w, r, "/processes", "登録しました。")
+	s.redirect(w, r, "/processes", s.T(r, "flash.saved"))
 }
 
 // handleProcessUpdate はパスの工程の名前と有効フラグを更新します。並び順は変えません。
 func (s *Server) handleProcessUpdate(w http.ResponseWriter, r *http.Request) {
-	process, msg := readProcess(r)
+	process, msg := s.readProcess(r)
 	if msg != "" {
 		s.redirectWarn(w, r, "/processes", msg)
 		return
@@ -240,27 +240,27 @@ func (s *Server) handleProcessUpdate(w http.ResponseWriter, r *http.Request) {
 	current, err := s.findProcess(r, r.PathValue("id"))
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			http.Error(w, "見つかりません。", http.StatusNotFound)
+			http.Error(w, s.T(r, "error.not_found"), http.StatusNotFound)
 			return
 		}
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	process.ID = current.ID
 	process.SortOrder = current.SortOrder
 	if err := s.store.UpdateProcess(r.Context(), process); err != nil {
 		if errors.Is(err, store.ErrConflict) {
-			s.redirectWarn(w, r, "/processes", "同じ名前の工程が既にあります。")
+			s.redirectWarn(w, r, "/processes", s.T(r, "processes.name_conflict"))
 			return
 		}
 		if errors.Is(err, store.ErrNotFound) {
-			http.Error(w, "見つかりません。", http.StatusNotFound)
+			http.Error(w, s.T(r, "error.not_found"), http.StatusNotFound)
 			return
 		}
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
-	s.redirect(w, r, "/processes", "登録しました。")
+	s.redirect(w, r, "/processes", s.T(r, "flash.saved"))
 }
 
 // handleProcessMove はパスの工程を、direction が up なら上へ、down なら下へ一つ動かします。
@@ -268,47 +268,57 @@ func (s *Server) handleProcessMove(w http.ResponseWriter, r *http.Request) {
 	direction := formText(r, "direction")
 	moved, err := s.store.MoveProcess(r.Context(), r.PathValue("id"), direction)
 	if errors.Is(err, store.ErrNotFound) {
-		http.Error(w, "見つかりません。", http.StatusNotFound)
+		http.Error(w, s.T(r, "error.not_found"), http.StatusNotFound)
 		return
 	}
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	if !moved {
 		s.redirect(w, r, "/processes", "")
 		return
 	}
-	s.redirect(w, r, "/processes", "並び順を変更しました。")
+	s.redirect(w, r, "/processes", s.T(r, "flash.reordered"))
 }
 
 // handleProcessDelete はパスの工程を、案件で使われていなければ削除します。
 func (s *Server) handleProcessDelete(w http.ResponseWriter, r *http.Request) {
 	if err := s.store.DeleteProcess(r.Context(), r.PathValue("id")); err != nil {
 		if errors.Is(err, store.ErrInUse) {
-			s.redirectWarn(w, r, "/processes", "プロジェクトで使われているため削除できません。無効にしてください。")
+			s.redirectWarn(w, r, "/processes", s.T(r, "processes.in_use"))
 			return
 		}
 		if errors.Is(err, store.ErrNotFound) {
-			http.Error(w, "見つかりません。", http.StatusNotFound)
+			http.Error(w, s.T(r, "error.not_found"), http.StatusNotFound)
 			return
 		}
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
-	s.redirect(w, r, "/processes", "削除しました。")
+	s.redirect(w, r, "/processes", s.T(r, "flash.deleted"))
+}
+
+// colorLabels は背景色の名前を、r の表示言語で返します。キーは色の値（cyan など）です。
+func (s *Server) colorLabels(r *http.Request) map[string]string {
+	loc := s.locale(r)
+	labels := make(map[string]string, len(schedule.PhaseColors))
+	for _, color := range schedule.PhaseColors {
+		labels[color] = loc.T("color." + color)
+	}
+	return labels
 }
 
 // readProcess は r のフォームから、工程の名前、有効フラグ、背景色を読みます。並び順は含みません。
-func readProcess(r *http.Request) (store.Process, string) {
+func (s *Server) readProcess(r *http.Request) (store.Process, string) {
 	process := store.Process{
 		Name: formText(r, "name"), Active: checkbox(r, "active"),
 		Color: schedule.NormalizeColor(formText(r, "color")),
 	}
 	if process.Name == "" {
-		return process, "名前を入力してください。"
+		return process, s.T(r, "validate.name_required")
 	}
-	if msg := limitRunes(process.Name, "名前", 32); msg != "" {
+	if msg := limitRunes(s.locale(r), process.Name, s.T(r, "common.name"), 32); msg != "" {
 		return process, msg
 	}
 	return process, ""

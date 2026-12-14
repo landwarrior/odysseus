@@ -291,6 +291,41 @@ header.top .theme-option[aria-pressed="true"]:hover {
 header.top .theme-option:hover:not([aria-pressed="true"]) {
   background: var(--secondary-hover);
 }
+header.top .language-picker {
+  display: grid;
+  gap: 0.4rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--line);
+}
+header.top .language-label {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+header.top .language-picker select {
+  width: 100%;
+}
+.language-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+.login-page .language-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem 0.6rem;
+  margin-top: 0.75rem;
+}
+.login-page .language-label {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.login-page .language-note {
+  flex-basis: 100%;
+  text-align: center;
+}
 header.top .user-panel > form button {
   width: 100%;
   background: transparent;
@@ -395,8 +430,7 @@ label.field > .field-label,
 label.field:focus-within > .field-label,
 label.field:has(:is(input, textarea):not(:placeholder-shown)) > .field-label,
 label.field:has(select) > .field-label,
-label.field:has(input[type="date"]) > .field-label,
-label.field:has(input[type="month"]) > .field-label,
+label.field:has(input[data-picker]) > .field-label,
 label.field:has(.help) > .field-label,
 label.field:has(.phase-color-cell) > .field-label,
 .field.field-display > .field-label {
@@ -420,7 +454,8 @@ label.field > :is(input, select, textarea) {
   background-color: var(--field);
   color: var(--ink);
 }
-label.field > select {
+label.field > select,
+.language-picker select {
   appearance: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23666666' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round' d='M4 6.5 8 10.5 12 6.5'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
@@ -428,7 +463,8 @@ label.field > select {
   background-size: 0.9rem 0.9rem;
   padding-right: 1.8rem;
 }
-html[data-theme="dark"] label.field > select {
+html[data-theme="dark"] label.field > select,
+html[data-theme="dark"] .language-picker select {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%239a9a9a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round' d='M4 6.5 8 10.5 12 6.5'/%3E%3C/svg%3E");
 }
 label.field > .phase-color-cell {
@@ -865,18 +901,18 @@ main.person-page .field.field-display > .field-label {
 main.process-page label.field:focus-within > .field-label,
 main.process-page label.field:has(:is(input, textarea):not(:placeholder-shown)) > .field-label,
 main.process-page label.field:has(select) > .field-label,
-main.process-page label.field:has(input[type="date"]) > .field-label,
+main.process-page label.field:has(input[data-picker]) > .field-label,
 main.process-page label.field:has(.help) > .field-label,
 main.process-page label.field:has(.phase-color-cell) > .field-label,
 main.role-page label.field:focus-within > .field-label,
 main.role-page label.field:has(:is(input, textarea):not(:placeholder-shown)) > .field-label,
 main.role-page label.field:has(select) > .field-label,
-main.role-page label.field:has(input[type="date"]) > .field-label,
+main.role-page label.field:has(input[data-picker]) > .field-label,
 main.role-page label.field:has(.help) > .field-label,
 main.person-page label.field:focus-within > .field-label,
 main.person-page label.field:has(:is(input, textarea):not(:placeholder-shown)) > .field-label,
 main.person-page label.field:has(select) > .field-label,
-main.person-page label.field:has(input[type="date"]) > .field-label,
+main.person-page label.field:has(input[data-picker]) > .field-label,
 main.person-page label.field:has(.help) > .field-label,
 main.process-page .field.field-display > .field-label,
 main.role-page .field.field-display > .field-label,
@@ -1813,8 +1849,8 @@ main.time-page .time-date-nav:focus-visible {
   z-index: 2;
 }
 main.time-page .time-date-field {
-  width: 8.75rem;
-  flex: 0 0 8.75rem;
+  width: 9.75rem;
+  flex: 0 0 9.75rem;
   z-index: 1;
 }
 main.time-page .time-date-field:focus-within {
@@ -2010,4 +2046,150 @@ main.time-page .time-export .note {
     flex: 1 1 100%;
     max-width: none;
   }
+}
+
+/* 日付・年月の入力欄（datepicker.js）。ブラウザ標準の date / month は画面の言語で出せないため自作している */
+input[data-picker] {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23666666' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2.5' y='3.5' width='11' height='10' rx='1.5'/%3E%3Cpath d='M2.5 6.5h11M5.5 2v3M10.5 2v3'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.55rem center;
+  background-size: 1rem 1rem;
+  font-variant-numeric: tabular-nums;
+}
+/* label.field の入力欄の padding より後・強い指定で、右端をアイコン分あける */
+input[data-picker],
+label.field > input[data-picker] {
+  padding-right: 1.9rem;
+}
+html[data-theme="dark"] input[data-picker] {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%239a9a9a' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2.5' y='3.5' width='11' height='10' rx='1.5'/%3E%3Cpath d='M2.5 6.5h11M5.5 2v3M10.5 2v3'/%3E%3C/svg%3E");
+}
+input[data-picker]::placeholder {
+  color: var(--muted);
+  opacity: 0.7;
+}
+.range-fields input[data-picker] {
+  width: 8.5rem;
+}
+.picker-popup {
+  position: absolute;
+  z-index: 50;
+  display: grid;
+  gap: 0.5rem;
+  width: max-content;
+  padding: 0.6rem;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px var(--shadow);
+  font-size: 0.92rem;
+}
+.picker-header {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.35rem;
+}
+.picker-title {
+  text-align: center;
+  font-weight: 700;
+}
+.picker-popup .picker-title-button {
+  justify-self: center;
+  padding: 0.3rem 0.6rem;
+  font-weight: 700;
+}
+.picker-popup .picker-title-button::after {
+  content: "";
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  margin-left: 0.3rem;
+  vertical-align: -0.05rem;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M4 6.5 8 10.5 12 6.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M4 6.5 8 10.5 12 6.5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.picker-popup button {
+  min-height: 0;
+  margin: 0;
+  font: inherit;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.picker-popup button:hover {
+  background: var(--secondary-hover);
+}
+.picker-popup button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.picker-nav {
+  width: 2.1rem;
+  height: 2.1rem;
+  padding: 0;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+.picker-grid {
+  border-collapse: collapse;
+}
+.picker-grid th {
+  padding: 0.15rem 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 400;
+  text-align: center;
+}
+.picker-grid td {
+  padding: 1px;
+}
+.picker-day {
+  width: 2.2rem;
+  height: 2.1rem;
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+}
+.picker-popup .picker-sun { color: var(--danger); }
+.picker-popup .picker-sat { color: var(--accent); }
+.picker-popup .picker-outside { opacity: 0.45; }
+.picker-popup .picker-today { border-color: var(--line); font-weight: 700; }
+.picker-popup .picker-selected,
+.picker-popup .picker-selected:hover {
+  background: var(--button-bg);
+  color: var(--button-text);
+  border-color: var(--button-border);
+  opacity: 1;
+}
+/* 月・年を選ぶ段の 3 列 × 4 行。日の表と同じ幅（7 × 2.2rem 前後）に収める */
+.picker-cells {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 15.6rem;
+}
+.picker-cell-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.25rem;
+}
+.picker-cell {
+  width: 100%;
+  height: 2.6rem;
+  padding: 0 0.4rem;
+  white-space: nowrap;
+}
+.picker-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.35rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--line);
+}
+.picker-action {
+  padding: 0.3rem 0.65rem;
+  border-color: var(--line);
 }

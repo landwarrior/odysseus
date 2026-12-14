@@ -49,7 +49,7 @@ func TestBuildAndWriteActualMonth(t *testing.T) {
 
 	var buf bytes.Buffer
 	// 2026-04-03 は金曜。祝日マスタにあれば赤になる。
-	if err := WriteActualMonthXLSX(&buf, data, []string{"2026-04-03"}); err != nil {
+	if err := WriteActualMonthXLSX(&buf, data, []string{"2026-04-03"}, testLabels); err != nil {
 		t.Fatal(err)
 	}
 	f, err := excelize.OpenReader(&buf)
@@ -159,4 +159,11 @@ func TestBuildAndWriteActualMonth(t *testing.T) {
 	if codeW < 8 || nameW < 6 || dayW < 3 {
 		t.Fatalf("col widths A=%v B=%v C=%v", codeW, nameW, dayW)
 	}
+}
+
+// testLabels は日本語の画面と同じ見出しです。
+var testLabels = Labels{
+	SummarySheet: "サマリ", DetailSheet: "詳細", Meta: "人材: P1 山田 / 対象月: 2026-04 / 単位: 時間",
+	ProjectCode: "案件番号", ProjectName: "案件名", Process: "工程", Task: "タスク",
+	Total: "合計", Unclassified: "（未分類）",
 }
