@@ -74,11 +74,14 @@ func (s *Server) handleLanguage(w http.ResponseWriter, r *http.Request) {
 		Name: langCookie, Value: loc.Tag, Path: "/", HttpOnly: true,
 		SameSite: http.SameSiteLaxMode, MaxAge: langCookieAge,
 	})
+	// 戻り先は、読み直した URL にホストがなく、このサーバの中のパスのときだけ使う。
+	// url.Parse の結果のホスト名を確かめる形は、CodeQL がオープンリダイレクトの対策として認める書き方。
 	next := r.FormValue("next")
-	if !isLocalURL(next) {
-		next = "/"
+	target := "/"
+	if u, err := url.Parse(next); err == nil && u.Hostname() == "" && isLocalURL(next) {
+		target = u.String()
 	}
-	http.Redirect(w, r, next, http.StatusSeeOther)
+	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
 // isLocalURL は next が、このサーバの中のパス（/ で始まる）なら true を返します。

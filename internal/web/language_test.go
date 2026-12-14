@@ -78,6 +78,31 @@ func TestLanguageSelection(t *testing.T) {
 	}
 }
 
+// 言語を選んだあとの戻り先は、このサーバの中のパスだけ。外へ向くものは / に戻す。
+func TestLanguageRedirectStaysLocal(t *testing.T) {
+	ts, _ := newSessionTestServer(t)
+	noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	cases := map[string]string{
+		"/projects?status=active": "/projects?status=active",
+		"/%2F/evil.example":       "/%2F/evil.example",
+		"//evil.example/":         "/",
+		"/\\evil.example":         "/",
+		"/\t/evil.example":        "/",
+		"https://evil.example/":   "/",
+		"":                        "/",
+	}
+	for next, want := range cases {
+		res, err := noFollow.PostForm(ts.URL+"/language", url.Values{"lang": {"en"}, "next": {next}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if got := res.Header.Get("Location"); res.StatusCode != http.StatusSeeOther || got != want {
+			t.Errorf("%q: status %d, Location %q, want %q", next, res.StatusCode, got, want)
+		}
+	}
+}
+
 func TestLanguageRejectsUnknownTag(t *testing.T) {
 	ts, _ := newSessionTestServer(t)
 	res, err := http.PostForm(ts.URL+"/language", url.Values{"lang": {"xx"}})
