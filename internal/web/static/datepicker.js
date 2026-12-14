@@ -130,6 +130,14 @@
   function open(input, focusGrid) {
     if (state && state.input === input) {
       if (focusGrid) {
+        // 開いたあとに欄へ打った日があれば、そこへ移ってからカレンダーに入る。
+        var typed = parse(state.kind, input.value);
+        if (typed) {
+          state.year = typed.year;
+          state.month = typed.month;
+          state.day = typed.day;
+          render();
+        }
         focusCurrent();
       }
       return;
@@ -158,11 +166,13 @@
     }
   }
 
+  // close はカレンダーを閉じます。開いている間に止めておいた change があれば、ここで知らせます。
   function close(restoreFocus) {
     if (!popup) {
       return;
     }
     var input = state.input;
+    var changed = state.changed;
     popup.remove();
     popup = null;
     state = null;
@@ -170,6 +180,9 @@
     input.removeAttribute("aria-controls");
     if (restoreFocus) {
       input.focus();
+    }
+    if (changed) {
+      notify(input);
     }
   }
 
@@ -182,15 +195,15 @@
   function choose(year, month, day) {
     var input = state.input;
     input.value = format(state.kind, year, month, day);
+    state.changed = true;
     close(true);
-    notify(input);
   }
 
   function clearValue() {
     var input = state.input;
     input.value = "";
+    state.changed = true;
     close(true);
-    notify(input);
   }
 
   // setView は表示の段を view に替えて描き直し、位置を合わせて今の項目へフォーカスします。
@@ -530,6 +543,17 @@
       close(false);
     }
   });
+
+  // 欄に打ったあとカレンダーへ移ると（↓ や日を押す）、欄からフォーカスが外れてブラウザが change を出します。
+  // 実績画面の日付のように change で送るフォーム（data-autosubmit）は、それで選ぶ前に送られてしまいます。
+  // そこで、カレンダーが開いている間のブラウザの change は止めておき、閉じるときに 1 度だけ知らせます。
+  // 捕捉の段で受けるので、app.js など他の change の処理より先に止まります。
+  document.addEventListener("change", function (event) {
+    if (event.isTrusted && state && event.target === state.input) {
+      event.stopImmediatePropagation();
+      state.changed = true;
+    }
+  }, true);
 
   document.addEventListener("focusin", function (event) {
     if (isPickerInput(event.target)) {
