@@ -149,10 +149,25 @@ func MonthDays(yearMonth string) ([]string, error) {
 	return days, nil
 }
 
-// WriteActualMonthXLSX は data を xlsx として w へ書き出します。シートは「サマリ」と「詳細」です。
-// holidays は YYYY-MM-DD の祝日・休業日です。土日とあわせて日付見出しを赤にします。
+// Labels は Excel に書くシート名と見出しです。画面の表示言語の文を、呼び出し側で詰めて渡します。
+// Meta は 1 行目の説明（人材・対象月・単位）で、差し込みまで済ませた文です。
+// Unclassified はタスク未分割の実績の行に出す名前です。
+type Labels struct {
+	SummarySheet string
+	DetailSheet  string
+	Meta         string
+	ProjectCode  string
+	ProjectName  string
+	Process      string
+	Task         string
+	Total        string
+	Unclassified string
+}
+
+// WriteActualMonthXLSX は data を xlsx として w へ書き出します。シートは案件別のサマリとタスク別の詳細で、
+// 名前と見出しは labels の文です。holidays は YYYY-MM-DD の祝日・休業日です。土日とあわせて日付見出しを赤にします。
 // セルの工数は時間（分÷60）です。0 の日は空欄にします。
-func WriteActualMonthXLSX(w io.Writer, data ActualMonth, holidays []string) error {
+func WriteActualMonthXLSX(w io.Writer, data ActualMonth, holidays []string, labels Labels) error {
 	f := excelize.NewFile()
 	defer func() { _ = f.Close() }()
 	if err := f.SetDefaultFont(defaultFontName); err != nil {
@@ -164,8 +179,8 @@ func WriteActualMonthXLSX(w io.Writer, data ActualMonth, holidays []string) erro
 	}
 	holidaySet := holidayDateSet(holidays)
 
-	summary := "サマリ"
-	detail := "詳細"
+	summary := labels.SummarySheet
+	detail := labels.DetailSheet
 	if err := f.SetSheetName("Sheet1", summary); err != nil {
 		return err
 	}
@@ -178,22 +193,21 @@ func WriteActualMonthXLSX(w io.Writer, data ActualMonth, holidays []string) erro
 		return err
 	}
 
-	meta := fmt.Sprintf("人材: %s %s / 対象月: %s / 単位: 時間", data.PersonCode, data.PersonName, data.YearMonth)
-	if err := writeSummarySheet(f, summary, meta, data, redStyle, holidaySet); err != nil {
+	if err := writeSummarySheet(f, summary, labels, data, redStyle, holidaySet); err != nil {
 		return err
 	}
-	if err := writeDetailSheet(f, detail, meta, data, redStyle, holidaySet); err != nil {
+	if err := writeDetailSheet(f, detail, labels, data, redStyle, holidaySet); err != nil {
 		return err
 	}
 	f.SetActiveSheet(0)
 	return f.Write(w)
 }
 
-func writeSummarySheet(f *excelize.File, sheet, meta string, data ActualMonth, redStyle int, holidays map[string]bool) error {
-	if err := f.SetCellValue(sheet, "A1", meta); err != nil {
+func writeSummarySheet(f *excelize.File, sheet string, labels Labels, data ActualMonth, redStyle int, holidays map[string]bool) error {
+	if err := f.SetCellValue(sheet, "A1", labels.Meta); err != nil {
 		return err
 	}
-	labelHeaders := []string{"案件番号", "案件名"}
+	labelHeaders := []string{labels.ProjectCode, labels.ProjectName}
 	for i, h := range labelHeaders {
 		if err := f.SetCellValue(sheet, cellName(i+1, 3), h); err != nil {
 			return err
@@ -204,7 +218,7 @@ func writeSummarySheet(f *excelize.File, sheet, meta string, data ActualMonth, r
 		return err
 	}
 	totalCol := dayStart + len(data.Days)
-	if err := f.SetCellValue(sheet, cellName(totalCol, 3), "合計"); err != nil {
+	if err := f.SetCellValue(sheet, cellName(totalCol, 3), labels.Total); err != nil {
 		return err
 	}
 
@@ -214,7 +228,7 @@ func writeSummarySheet(f *excelize.File, sheet, meta string, data ActualMonth, r
 	for i, d := range data.Days {
 		cols[dayStart-1+i] = []string{dayLabel(d)}
 	}
-	cols[totalCol-1] = []string{"合計"}
+	cols[totalCol-1] = []string{labels.Total}
 
 	for i, row := range data.Summary {
 		r := 4 + i
@@ -249,11 +263,11 @@ func writeSummarySheet(f *excelize.File, sheet, meta string, data ActualMonth, r
 	return fitTextColumns(f, sheet, 1, cols)
 }
 
-func writeDetailSheet(f *excelize.File, sheet, meta string, data ActualMonth, redStyle int, holidays map[string]bool) error {
-	if err := f.SetCellValue(sheet, "A1", meta); err != nil {
+func writeDetailSheet(f *excelize.File, sheet string, labels Labels, data ActualMonth, redStyle int, holidays map[string]bool) error {
+	if err := f.SetCellValue(sheet, "A1", labels.Meta); err != nil {
 		return err
 	}
-	labelHeaders := []string{"案件番号", "案件名", "工程", "タスク"}
+	labelHeaders := []string{labels.ProjectCode, labels.ProjectName, labels.Process, labels.Task}
 	for i, h := range labelHeaders {
 		if err := f.SetCellValue(sheet, cellName(i+1, 3), h); err != nil {
 			return err
@@ -264,7 +278,7 @@ func writeDetailSheet(f *excelize.File, sheet, meta string, data ActualMonth, re
 		return err
 	}
 	totalCol := dayStart + len(data.Days)
-	if err := f.SetCellValue(sheet, cellName(totalCol, 3), "合計"); err != nil {
+	if err := f.SetCellValue(sheet, cellName(totalCol, 3), labels.Total); err != nil {
 		return err
 	}
 
@@ -275,11 +289,11 @@ func writeDetailSheet(f *excelize.File, sheet, meta string, data ActualMonth, re
 	for i, d := range data.Days {
 		cols[dayStart-1+i] = []string{dayLabel(d)}
 	}
-	cols[totalCol-1] = []string{"合計"}
+	cols[totalCol-1] = []string{labels.Total}
 
 	for i, row := range data.Detail {
 		r := 4 + i
-		vals := []string{row.ProjectCode, row.ProjectName, row.ProcessName, displayTaskName(row.TaskName)}
+		vals := []string{row.ProjectCode, row.ProjectName, row.ProcessName, displayTaskName(row.TaskName, labels.Unclassified)}
 		for c, v := range vals {
 			if err := f.SetCellValue(sheet, cellName(c+1, r), v); err != nil {
 				return err
@@ -309,9 +323,10 @@ func writeDetailSheet(f *excelize.File, sheet, meta string, data ActualMonth, re
 	return fitTextColumns(f, sheet, 1, cols)
 }
 
-func displayTaskName(name string) string {
+// displayTaskName は name が空（タスク未分割）なら unclassified を返します。
+func displayTaskName(name, unclassified string) string {
 	if name == "" {
-		return "（未分類）"
+		return unclassified
 	}
 	return name
 }

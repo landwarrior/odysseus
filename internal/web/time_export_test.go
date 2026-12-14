@@ -166,6 +166,27 @@ func TestTimeExcelExport(t *testing.T) {
 	if !strings.Contains(memberPage, "当月の実績をExcel出力") {
 		t.Fatalf("member should see export:\n%s", memberPage)
 	}
+	// 英語を選ぶと、Excel のシート名と見出し、ファイル名も英語になる。
+	member.submit(t, "/language", url.Values{"csrf": {csrfOf(t, memberPage)}, "lang": {"en"}, "next": {"/time?date=2026-04-03"}})
+	status, headers, blob = member.getBytes(t, "/time/export?date=2026-04-03")
+	if status != http.StatusOK {
+		t.Fatalf("member english export: %d", status)
+	}
+	if disp := headers.Get("Content-Disposition"); !strings.Contains(disp, "time_m01_2026-04.xlsx") {
+		t.Fatalf("english disposition = %q", disp)
+	}
+	enBook, err := excelize.OpenReader(bytes.NewReader(blob))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer enBook.Close()
+	if sheets := enBook.GetSheetList(); len(sheets) != 2 || sheets[0] != "Summary" || sheets[1] != "Detail" {
+		t.Fatalf("english sheets = %v", sheets)
+	}
+	if head, _ := enBook.GetCellValue("Detail", "D3"); head != "Task" {
+		t.Fatalf("english detail header = %q", head)
+	}
+	member.submit(t, "/language", url.Values{"csrf": {csrfOf(t, memberPage)}, "lang": {"ja"}, "next": {"/"}})
 	status, _, _ = member.getBytes(t, "/time/export?date=2026-04-03")
 	if status != http.StatusOK {
 		t.Fatalf("member self export: %d", status)

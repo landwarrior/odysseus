@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"odysseus/internal/calc"
+	"odysseus/internal/i18n"
 	"odysseus/internal/store"
 )
 
@@ -120,7 +121,7 @@ func (s *Server) handleTimeSave(w http.ResponseWriter, r *http.Request) {
 			parsed, errText := parseOptionalHours(s.locale(r), raw)
 			if errText != "" {
 				page.Date = date
-				page.Warn = column.Label + "の" + errText
+				page.Warn = s.T(r, "time.column_error", "label", column.Label, "error", errText)
 				s.render(w, http.StatusBadRequest, "time_form", page)
 				return
 			}
@@ -129,7 +130,7 @@ func (s *Server) handleTimeSave(w http.ResponseWriter, r *http.Request) {
 		inRange := date >= column.StartDate && date <= column.EndDate
 		if minutes > 0 && !inRange {
 			page.Date = date
-			page.Warn = column.Label + "は " + column.StartDate + " から " + column.EndDate + " の範囲で入力してください。"
+			page.Warn = s.T(r, "time.out_of_range", "label", column.Label, "from", column.StartDate, "to", column.EndDate)
 			s.render(w, http.StatusBadRequest, "time_form", page)
 			return
 		}
@@ -149,7 +150,7 @@ func (s *Server) handleTimeSave(w http.ResponseWriter, r *http.Request) {
 	dayTotal += other
 	if dayTotal > 24*60 {
 		page.Date = date
-		page.Warn = "1 日の入力は合計 24 時間までです。"
+		page.Warn = s.T(r, "time.day_limit")
 		s.render(w, http.StatusBadRequest, "time_form", page)
 		return
 	}
@@ -191,13 +192,13 @@ func (s *Server) timeContext(w http.ResponseWriter, r *http.Request) (timePage, 
 			PersonID: me.ID, ShowPerson: canProxy,
 			CanExport: canExport, ExportMonth: date[:7],
 		}
-		page.Warn = "入力できるアサインがありません。"
+		page.Warn = s.T(r, "time.no_assignments")
 		s.render(w, http.StatusOK, "time_form", page)
 		return timePage{}, nil, false
 	}
 	personID, ok := resolveTimePerson(me, people, r)
 	if !ok {
-		s.redirectWarn(w, r, "/time", "入力できるアサインがありません。")
+		s.redirectWarn(w, r, "/time", s.T(r, "time.no_assignments"))
 		return timePage{}, nil, false
 	}
 	allAssignments, err := s.store.ListPersonOpenAssignments(r.Context(), personID)
@@ -221,7 +222,7 @@ func (s *Server) timeContext(w http.ResponseWriter, r *http.Request) (timePage, 
 			PersonID: personID, People: people, ShowPerson: canProxy, CanPickPerson: canProxy && len(people) > 1,
 			CanExport: canExport, ExportMonth: date[:7],
 		}
-		page.Warn = "入力できるアサインがありません。"
+		page.Warn = s.T(r, "time.no_assignments")
 		s.render(w, http.StatusOK, "time_form", page)
 		return timePage{}, nil, false
 	}
@@ -251,7 +252,7 @@ func (s *Server) timeContext(w http.ResponseWriter, r *http.Request) (timePage, 
 			legacy[entry.AssignmentID] = true
 		}
 	}
-	groups, columns := buildTimeGroups(assignments, tasks, legacy, date)
+	groups, columns := buildTimeGroups(s.locale(r), assignments, tasks, legacy, date)
 	columnKeys := map[string]bool{}
 	for _, column := range columns {
 		columnKeys[column.Key] = true
@@ -407,7 +408,7 @@ func (s *Server) hiddenDayMinutes(ctx context.Context, personID, date string, vi
 
 // buildTimeGroups はアサインとタスクから、案件→工程→入力欄の階層を作ります。
 // 選んだ日がアサイン期間外の工程は出しません。
-func buildTimeGroups(assignments []store.Assignment, tasks []store.Task, legacy map[string]bool, date string) ([]timeProjectGroup, []timeColumn) {
+func buildTimeGroups(loc *i18n.Locale, assignments []store.Assignment, tasks []store.Task, legacy map[string]bool, date string) ([]timeProjectGroup, []timeColumn) {
 	byLine := map[string][]store.Task{}
 	for _, task := range tasks {
 		byLine[task.ProjectProcessID] = append(byLine[task.ProjectProcessID], task)
@@ -426,7 +427,7 @@ func buildTimeGroups(assignments []store.Assignment, tasks []store.Task, legacy 
 			cur = &groups[len(groups)-1]
 		}
 		lineTasks := byLine[a.ProjectProcessID]
-		period := a.StartDate + " 〜 " + a.EndDate
+		period := loc.T("common.range", "from", a.StartDate, "to", a.EndDate)
 		proc := timeProcessGroup{ProcessName: a.ProcessName, Period: period}
 		if len(lineTasks) == 0 {
 			col := timeColumn{
@@ -446,7 +447,7 @@ func buildTimeGroups(assignments []store.Assignment, tasks []store.Task, legacy 
 			}
 			if legacy[a.ID] {
 				col := timeColumn{
-					Key: a.ID + "_legacy", AssignmentID: a.ID, Label: "（未分類）",
+					Key: a.ID + "_legacy", AssignmentID: a.ID, Label: loc.T("time.unclassified"),
 					StartDate: a.StartDate, EndDate: a.EndDate, InRange: true,
 				}
 				proc.Columns = append(proc.Columns, col)

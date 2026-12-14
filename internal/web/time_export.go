@@ -27,13 +27,13 @@ func (s *Server) handleTimeExport(w http.ResponseWriter, r *http.Request) {
 		personID = me.ID
 	}
 	if !canExportActual(me, personID) {
-		http.Error(w, "実績のExcel出力は管理者または本人のみ利用できます。", http.StatusForbidden)
+		http.Error(w, s.T(r, "export.forbidden"), http.StatusForbidden)
 		return
 	}
 	person, err := s.store.GetPerson(r.Context(), personID)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			http.Error(w, "人材が見つかりません。", http.StatusNotFound)
+			http.Error(w, s.T(r, "export.person_not_found"), http.StatusNotFound)
 			return
 		}
 		s.fail(w, r, err)
@@ -67,12 +67,24 @@ func (s *Server) handleTimeExport(w http.ResponseWriter, r *http.Request) {
 	data := export.BuildActualMonth(person.Code, person.FullName(), yearMonth, days, entries)
 
 	var buf bytes.Buffer
-	if err := export.WriteActualMonthXLSX(&buf, data, holidays); err != nil {
+	loc := s.locale(r)
+	labels := export.Labels{
+		SummarySheet: loc.T("export.summary_sheet"),
+		DetailSheet:  loc.T("export.detail_sheet"),
+		Meta:         loc.T("export.meta", "code", person.Code, "name", person.FullName(), "month", yearMonth),
+		ProjectCode:  loc.T("export.project_code"),
+		ProjectName:  loc.T("export.project_name"),
+		Process:      loc.T("export.process"),
+		Task:         loc.T("export.task"),
+		Total:        loc.T("export.total"),
+		Unclassified: loc.T("time.unclassified"),
+	}
+	if err := export.WriteActualMonthXLSX(&buf, data, holidays, labels); err != nil {
 		s.fail(w, r, err)
 		return
 	}
 
-	filename := fmt.Sprintf("実績_%s_%s.xlsx", person.Code, yearMonth)
+	filename := loc.T("export.filename", "code", person.Code, "month", yearMonth)
 	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 	w.Header().Set("Content-Disposition",
 		fmt.Sprintf(`attachment; filename="%s"; filename*=UTF-8''%s`,
