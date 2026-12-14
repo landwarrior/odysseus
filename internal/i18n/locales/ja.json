@@ -46,6 +46,7 @@
   "common.end_date": "終了日",
   "common.inactive": "無効",
   "common.inactive_suffix": "{label}（無効）",
+  "common.list_sep": "、",
   "common.move_down": "下へ",
   "common.move_up": "上へ",
   "common.name": "名前",

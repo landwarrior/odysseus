@@ -207,9 +207,9 @@
       <tbody>
         {{range .Report.People}}
         <tr>
-          <td>{{.ProcessName}}</td>
+          <td>{{if .ProcessNames}}{{join .ProcessNames}}{{else}}{{.ProcessName}}{{end}}</td>
           <td>{{.PersonCode}} {{.PersonName}}</td>
-          <td>{{.RoleName}}</td>
+          <td>{{if .RoleNames}}{{join .RoleNames}}{{else}}{{.RoleName}}{{end}}</td>
           <td>{{rateKind .RateKind}}</td>
           <td>{{t "common.range" "from" .StartDate "to" .EndDate}}</td>
           <td class="num">{{hours .ActualMinutes}}</td>

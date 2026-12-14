@@ -138,6 +138,7 @@ func (s *Server) funcs(loc *i18n.Locale) template.FuncMap {
 		"status":   func(status string) string { return statusLabel(loc, status) },
 		"rateKind": func(kind string) string { return rateKindLabel(loc, kind) },
 		"sub":      func(a, b int64) int64 { return a - b },
+		"join":     func(items []string) string { return strings.Join(items, loc.T("common.list_sep")) },
 		"day": func(s string) string {
 			if s == "" {
 				return "—"

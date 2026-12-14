@@ -46,6 +46,7 @@
   "common.end_date": "End date",
   "common.inactive": "Inactive",
   "common.inactive_suffix": "{label} (inactive)",
+  "common.list_sep": ", ",
   "common.move_down": "Move down",
   "common.move_up": "Move up",
   "common.name": "Name",
