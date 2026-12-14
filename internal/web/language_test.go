@@ -90,19 +90,24 @@ func TestLanguageRejectsUnknownTag(t *testing.T) {
 	}
 }
 
-func TestSafeNext(t *testing.T) {
-	cases := map[string]string{
-		"/projects?status=active": "/projects?status=active",
-		"/login":                  "/login",
-		"//evil.example/":         "/",
-		"/\\evil.example":         "/",
-		"https://evil.example/":   "/",
-		"":                        "/",
-		"/time?date=2026-04-01":   "/time?date=2026-04-01",
+func TestIsLocalURL(t *testing.T) {
+	cases := map[string]bool{
+		"/projects?status=active": true,
+		"/login":                  true,
+		"/time?date=2026-04-01":   true,
+		"/%2F/evil.example":       true, // パスの中の %2F はブラウザでもパスのまま
+		"//evil.example/":         false,
+		"/\\evil.example":         false,
+		"/\t/evil.example":        false,
+		"/\n/evil.example":        false,
+		"https://evil.example/":   false,
+		"javascript:alert(1)":     false,
+		"evil.example":            false,
+		"":                        false,
 	}
 	for in, want := range cases {
-		if got := safeNext(in); got != want {
-			t.Errorf("%q: got %q, want %q", in, got, want)
+		if got := isLocalURL(in); got != want {
+			t.Errorf("%q: got %v, want %v", in, got, want)
 		}
 	}
 }

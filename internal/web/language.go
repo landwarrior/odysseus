@@ -74,18 +74,20 @@ func (s *Server) handleLanguage(w http.ResponseWriter, r *http.Request) {
 		Name: langCookie, Value: loc.Tag, Path: "/", HttpOnly: true,
 		SameSite: http.SameSiteLaxMode, MaxAge: langCookieAge,
 	})
-	http.Redirect(w, r, safeNext(r.FormValue("next")), http.StatusSeeOther)
+	next := r.FormValue("next")
+	if !isLocalURL(next) {
+		next = "/"
+	}
+	http.Redirect(w, r, next, http.StatusSeeOther)
 }
 
-// safeNext は next が、このサーバの中のパスならそのまま、そうでなければ / を返します。
-// 他のサイトへ飛ばされないよう、// や \ で始まるもの、スキームやホストを持つものは受けません。
-func safeNext(next string) string {
+// isLocalURL は next が、このサーバの中のパス（/ で始まる）なら true を返します。
+// 他のサイトへ飛ばされないよう、// や /\ で始まるもの、スキームやホストを持つもの、制御文字を含むものは受けません。
+// ブラウザはタブや改行を捨てて読むため、"/\t/evil" が "//evil" にならないよう、制御文字は url.Parse で弾きます。
+func isLocalURL(next string) bool {
 	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.HasPrefix(next, "/\\") {
-		return "/"
+		return false
 	}
 	u, err := url.Parse(next)
-	if err != nil || u.Scheme != "" || u.Host != "" {
-		return "/"
-	}
-	return u.RequestURI()
+	return err == nil && u.Scheme == "" && u.Host == ""
 }
