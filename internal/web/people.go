@@ -61,26 +61,22 @@ func (s *Server) handlePersonNew(w http.ResponseWriter, r *http.Request) {
 // handlePersonCreate はフォームの人材を登録し、単価を続けて入れる編集画面へ移します。
 func (s *Server) handlePersonCreate(w http.ResponseWriter, r *http.Request) {
 	in, msg := s.readPerson(r, true)
-	if msg != "" {
-		s.render(w, http.StatusBadRequest, "person_form", personPage{
-			base:   warnBase(s.page(w, r, "people.new_title"), msg),
-			IsNew:  true,
-			Person: postedPerson(in),
-		})
-		return
+	if msg == "" {
+		person, err := s.store.InsertPerson(r.Context(), in)
+		if err == nil {
+			s.redirect(w, r, "/people/"+person.ID, s.T(r, "people.created"))
+			return
+		}
+		if !errors.Is(err, store.ErrConflict) {
+			s.fail(w, r, err)
+			return
+		}
+		msg = s.T(r, "people.code_conflict")
 	}
-	person, err := s.store.InsertPerson(r.Context(), in)
-	if errors.Is(err, store.ErrConflict) {
-		s.render(w, http.StatusBadRequest, "person_form", personPage{
-			base: warnBase(s.page(w, r, "people.new_title"), s.T(r, "people.code_conflict")), IsNew: true, Person: postedPerson(in),
-		})
-		return
-	}
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	s.redirect(w, r, "/people/"+person.ID, s.T(r, "people.created"))
+	// 出し直した登録画面で言語を切り替えたら、空の登録画面へ戻す。
+	b := warnBase(s.page(w, r, "people.new_title"), msg)
+	b.Path = "/people/new"
+	s.render(w, http.StatusBadRequest, "person_form", personPage{base: b, IsNew: true, Person: postedPerson(in)})
 }
 
 // handlePersonEdit はパスの人材 ID の編集画面を出します。

@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"html"
 	"net/url"
 	"regexp"
 	"strings"
@@ -112,6 +113,18 @@ func TestEnglishPagesHaveNoJapaneseText(t *testing.T) {
 		t.Fatalf("day limit warning: %d\n%s", status, warn)
 	}
 	checkEnglish(t, "time warning", warn)
+	// 入力エラーで出し直した画面で言語を切り替えたら、ホームではなく同じ画面へ戻る。
+	if got, want := nextOf(t, warn), "/time?date=2026-04-01&person="+memberID; got != want {
+		t.Errorf("time warning next = %q, want %q", got, want)
+	}
+	_, warn = admin.postStatus(t, "/people", url.Values{"csrf": {csrfOf(t, body)}, "code": {"m01"}, "name": {"Dup"}, "password": {"memberpass"}})
+	if got := nextOf(t, warn); got != "/people/new" {
+		t.Errorf("person create warning next = %q", got)
+	}
+	_, warn = admin.postStatus(t, "/people/"+memberID, url.Values{"csrf": {csrfOf(t, body)}, "code": {""}, "name": {"Smith"}})
+	if got := nextOf(t, warn); got != "/people/"+memberID {
+		t.Errorf("person update warning next = %q", got)
+	}
 	_, warn = admin.get(t, "/projects?from=2026-05&to=2026-01")
 	if !strings.Contains(warn, "The first month is after the last month.") {
 		t.Fatalf("range warning missing:\n%s", warn)
@@ -123,6 +136,18 @@ func checkEnglish(t *testing.T, label, body string) {
 	if m := japaneseText.FindAllString(body, 5); len(m) > 0 {
 		t.Errorf("%s: Japanese text remains: %q", label, m)
 	}
+}
+
+var nextField = regexp.MustCompile(`name="next" value="([^"]*)"`)
+
+// nextOf は body の言語選択フォームにある戻り先（next）を返します。
+func nextOf(t *testing.T, body string) string {
+	t.Helper()
+	m := nextField.FindStringSubmatch(body)
+	if m == nil {
+		t.Fatalf("next field missing:\n%s", body)
+	}
+	return html.UnescapeString(m[1])
 }
 
 // postStatus は path へ form を送り、状態と本文を返します。400 台でも止めません。

@@ -540,7 +540,10 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, titleKey string) b
 func (s *Server) bare(r *http.Request, titleKey string) base {
 	me := personFrom(r)
 	loc := s.locale(r)
-	path := "/"
+	// Path は言語を切り替えたあとに戻る画面です。GET はその URL のまま。
+	// POST で入力エラーを出し直した画面は、同じパスの GET が同じ画面です（ログイン、パスワード、人材の編集）。
+	// そうでない画面（人材の登録、実績、失敗）は、出す側で Path を直します。
+	path := r.URL.Path
 	if r.Method == http.MethodGet {
 		path = r.URL.RequestURI()
 	}
@@ -591,6 +594,9 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	b := s.bare(r, "error.title")
 	b.Error = s.T(r, "error.failed")
 	b.CSRF, b.Me, b.Theme = "", nil, defaultTheme
+	if r.Method != http.MethodGet {
+		b.Path = "/"
+	}
 	s.render(w, http.StatusInternalServerError, "failure", b)
 }
 

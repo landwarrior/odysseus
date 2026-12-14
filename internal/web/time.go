@@ -104,6 +104,8 @@ func (s *Server) handleTimeSave(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// 入力エラーで出し直した画面で言語を切り替えたら、同じ日・同じ人の実績画面へ戻す。
+	page.Path = "/time?" + url.Values{"date": {r.FormValue("work_date")}, "person": {page.PersonID}}.Encode()
 	date, msg := normalizeDate(s.locale(r), r.FormValue("work_date"), true)
 	if msg != "" {
 		page.Warn = msg
