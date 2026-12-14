@@ -123,7 +123,7 @@ func (s *Server) handleProjects(w http.ResponseWriter, r *http.Request) {
 	}
 	from, to, months, err := s.scheduleRange(r)
 	if err != nil {
-		s.redirectWarn(w, r, "/projects", err.Error())
+		s.redirectWarn(w, r, "/projects", s.scheduleInputError(r, err))
 		return
 	}
 	projects, err := s.store.ListProjects(r.Context(), status)
@@ -162,7 +162,7 @@ func (s *Server) handleProjectSchedule(w http.ResponseWriter, r *http.Request) {
 	}
 	from, to, months, err := s.scheduleRange(r)
 	if err != nil {
-		s.redirectWarn(w, r, "/projects/"+id+"/schedule", err.Error())
+		s.redirectWarn(w, r, "/projects/"+id+"/schedule", s.scheduleInputError(r, err))
 		return
 	}
 	page, err := s.buildSchedulePage(w, r, scheduleBuildInput{
@@ -362,7 +362,7 @@ func (s *Server) buildSchedulePage(w http.ResponseWriter, r *http.Request, in sc
 		CurrentYM:   currentYM,
 		CurrentDec:  currentDec,
 		Decades:     []int{1, 2, 3},
-		DecadeLabel: schedule.DecadeLabels,
+		DecadeLabel: s.decadeLabels(r),
 		Blocks:      blocks,
 		Periods:     periods,
 		ColSpan:     stickyCols + len(in.Months)*3,
@@ -634,7 +634,6 @@ func (s *Server) scheduleTaskGroups(
 			RowID:     line.ID,
 			ProcessID: line.ID,
 			Process:   line.ProcessName,
-			Name:      "残工数",
 			Color:     color,
 		}
 		for _, ym := range months {
@@ -740,12 +739,12 @@ func (s *Server) handleAllocationSave(w http.ResponseWriter, r *http.Request) {
 	processID := formText(r, "project_process_id")
 	ym, err := schedule.NormalizeYM(r.FormValue("year_month"))
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, s.scheduleInputError(r, err), http.StatusBadRequest)
 		return
 	}
 	decade, err := strconv.Atoi(formText(r, "decade"))
 	if err != nil || decade < 1 || decade > 3 {
-		http.Error(w, "旬が不正です。", http.StatusBadRequest)
+		http.Error(w, s.T(r, "schedule.bad_decade_dot"), http.StatusBadRequest)
 		return
 	}
 	raw := formText(r, "effort")
@@ -753,7 +752,7 @@ func (s *Server) handleAllocationSave(w http.ResponseWriter, r *http.Request) {
 	if raw != "" {
 		minutes, err = calc.ParsePersonDays(raw, s.cfg.StandardMinutes)
 		if err != nil {
-			http.Error(w, "工数は 0.1 人日単位で入力してください。", http.StatusBadRequest)
+			http.Error(w, s.T(r, "schedule.effort_step"), http.StatusBadRequest)
 			return
 		}
 	}
@@ -762,7 +761,7 @@ func (s *Server) handleAllocationSave(w http.ResponseWriter, r *http.Request) {
 	if taskID != "" {
 		task, err := s.store.GetTask(r.Context(), taskID)
 		if errors.Is(err, store.ErrNotFound) {
-			http.Error(w, "タスクが見つかりません。", http.StatusNotFound)
+			http.Error(w, s.T(r, "schedule.task_not_found"), http.StatusNotFound)
 			return
 		}
 		if err != nil {
@@ -775,7 +774,7 @@ func (s *Server) handleAllocationSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !ok {
-			http.Error(w, "この案件を編集する権限がありません。", http.StatusForbidden)
+			http.Error(w, s.T(r, "error.project_edit_forbidden"), http.StatusForbidden)
 			return
 		}
 		if err := s.store.UpsertTaskAllocation(r.Context(), task.ID, ym, decade, minutes); err != nil {
@@ -802,12 +801,12 @@ func (s *Server) handleAllocationSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if processID == "" {
-		http.Error(w, "割当対象が不正です。", http.StatusBadRequest)
+		http.Error(w, s.T(r, "schedule.bad_target"), http.StatusBadRequest)
 		return
 	}
 	line, err := s.store.GetProcessLine(r.Context(), processID)
 	if errors.Is(err, store.ErrNotFound) {
-		http.Error(w, "工程が見つかりません。", http.StatusNotFound)
+		http.Error(w, s.T(r, "schedule.process_not_found"), http.StatusNotFound)
 		return
 	}
 	if err != nil {
@@ -820,7 +819,7 @@ func (s *Server) handleAllocationSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !ok {
-		http.Error(w, "この案件を編集する権限がありません。", http.StatusForbidden)
+		http.Error(w, s.T(r, "error.project_edit_forbidden"), http.StatusForbidden)
 		return
 	}
 	if err := s.store.UpsertProcessAllocation(r.Context(), line.ID, ym, decade, minutes); err != nil {
@@ -911,4 +910,29 @@ func (s *Server) scheduleRange(r *http.Request) (from, to string, months []strin
 	}
 	months, err = schedule.IterMonths(from, to)
 	return from, to, months, err
+}
+
+// decadeLabels は旬番号（1〜3）の表示名を、r の表示言語で返します。
+func (s *Server) decadeLabels(r *http.Request) map[int]string {
+	loc := s.locale(r)
+	return map[int]string{1: loc.T("decade.1"), 2: loc.T("decade.2"), 3: loc.T("decade.3")}
+}
+
+// scheduleInputError は表示期間や月・旬の入力の誤り err を、r の表示言語の文にします。
+// 入力の誤りでなければ、一般的な失敗の文です。
+func (s *Server) scheduleInputError(r *http.Request, err error) string {
+	switch {
+	case errors.Is(err, schedule.ErrMonthEmpty):
+		return s.T(r, "schedule.month_empty")
+	case errors.Is(err, schedule.ErrMonthFormat):
+		return s.T(r, "schedule.month_format")
+	case errors.Is(err, schedule.ErrRangeOrder):
+		return s.T(r, "schedule.range_order")
+	case errors.Is(err, schedule.ErrRangeTooLong):
+		return s.T(r, "schedule.range_too_long")
+	case errors.Is(err, schedule.ErrDecade):
+		return s.T(r, "schedule.bad_decade")
+	default:
+		return s.T(r, "error.failed")
+	}
 }

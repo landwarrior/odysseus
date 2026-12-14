@@ -2,18 +2,21 @@
 package schedule
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 	"time"
 )
 
-// DecadeLabels は旬番号から表示名です。
-var DecadeLabels = map[int]string{
-	1: "上旬",
-	2: "中旬",
-	3: "下旬",
-}
+// 入力の誤りです。画面はこれを見て、利用者の言語のメッセージを出します。
+var (
+	ErrMonthFormat  = errors.New("schedule: bad month format")         // 月が YYYY-MM として読めない
+	ErrMonthEmpty   = errors.New("schedule: month is empty")           // 月が空
+	ErrRangeOrder   = errors.New("schedule: range start is after end") // 表示期間の開始が終了より後
+	ErrRangeTooLong = errors.New("schedule: range exceeds 36 months")  // 表示期間が 36 か月を超える
+	ErrDecade       = errors.New("schedule: bad decade")               // 旬が 1〜3 でない
+)
 
 // PhaseColors は工程マスタで選べる背景色です。表示名は画面の言語ファイル（color.<値>）にあります。
 var PhaseColors = []string{"cyan", "orange", "green", "lavender", "rose", "yellow"}
@@ -40,18 +43,18 @@ func ColorForSort(sortOrder int64) string {
 func ParseYM(ym string) (int, int, error) {
 	parts := strings.Split(ym, "-")
 	if len(parts) != 2 {
-		return 0, 0, fmt.Errorf("月の形式が不正です")
+		return 0, 0, ErrMonthFormat
 	}
 	year, err := strconv.Atoi(parts[0])
 	if err != nil {
-		return 0, 0, fmt.Errorf("月の形式が不正です")
+		return 0, 0, ErrMonthFormat
 	}
 	month, err := strconv.Atoi(parts[1])
 	if err != nil {
-		return 0, 0, fmt.Errorf("月の形式が不正です")
+		return 0, 0, ErrMonthFormat
 	}
 	if month < 1 || month > 12 {
-		return 0, 0, fmt.Errorf("月の形式が不正です")
+		return 0, 0, ErrMonthFormat
 	}
 	return year, month, nil
 }
@@ -65,7 +68,7 @@ func FormatYM(year, month int) string {
 func NormalizeYM(value string) (string, error) {
 	text := strings.TrimSpace(strings.ReplaceAll(value, "/", "-"))
 	if text == "" {
-		return "", fmt.Errorf("月が未入力です")
+		return "", ErrMonthEmpty
 	}
 	year, month, err := ParseYM(text)
 	if err != nil {
@@ -104,7 +107,7 @@ func IterMonths(fromYM, toYM string) ([]string, error) {
 		return nil, err
 	}
 	if year > endYear || (year == endYear && month > endMonth) {
-		return nil, fmt.Errorf("表示期間の開始が終了より後です")
+		return nil, ErrRangeOrder
 	}
 	var result []string
 	for year < endYear || (year == endYear && month <= endMonth) {
@@ -115,7 +118,7 @@ func IterMonths(fromYM, toYM string) ([]string, error) {
 			year++
 		}
 		if len(result) > 36 {
-			return nil, fmt.Errorf("表示期間は 36 か月以内にしてください")
+			return nil, ErrRangeTooLong
 		}
 	}
 	return result, nil
@@ -142,7 +145,7 @@ func DecadeDayRange(year, month, decade int) (int, int, error) {
 	case 3:
 		return 21, lastDay, nil
 	default:
-		return 0, 0, fmt.Errorf("旬が不正です")
+		return 0, 0, ErrDecade
 	}
 }
 

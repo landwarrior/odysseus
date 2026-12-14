@@ -204,18 +204,11 @@ type ProcessAllocation struct {
 }
 
 // アサインの単価種別です。人材単価に時間・月間の両方があるとき、案件ごとにどちらで原価を見るかを選びます。
+// 画面の表示名は言語ファイルの rate_kind.* にあります。
 const (
 	RateKindHourly  = "hourly"  // 請負（円/時）
 	RateKindMonthly = "monthly" // 準委任（円/月）
 )
-
-// RateKindLabel は rateKind の画面表示名です。
-func RateKindLabel(rateKind string) string {
-	if rateKind == RateKindMonthly {
-		return "準委任"
-	}
-	return "請負"
-}
 
 // Assignment は工程に人を割り当てた1件です。
 // PlannedCostYen は請負向けの保存予定原価です（単価変更では自動更新しません）。準委任は 0 で、予実側の受注金額比按分が正です。

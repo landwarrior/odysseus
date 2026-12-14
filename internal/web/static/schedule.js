@@ -93,7 +93,9 @@
       cell.classList.add(cls);
     }
     if (heads > 0 && input.dataset.capacity) {
-      cell.title = `工程キャパ ${input.dataset.capacity}（${heads}人 × 営業日）`;
+      cell.title = (root.dataset.capTitle || "")
+        .replace("{days}", input.dataset.capacity)
+        .replace("{heads}", String(heads));
     } else {
       cell.removeAttribute("title");
     }
@@ -139,7 +141,7 @@
     table.classList.toggle("actual-mode", enabled);
     if (actualModeButton) {
       actualModeButton.setAttribute("aria-pressed", enabled ? "true" : "false");
-      actualModeButton.title = enabled ? "割当表示モードに戻る" : "実績表示モードにする";
+      actualModeButton.title = actualModeButton.dataset[enabled ? "titleOff" : "titleOn"] || "";
     }
     if (enabled) {
       clearActiveRow();
@@ -482,7 +484,7 @@
     }).then(async (res) => {
       if (!res.ok) {
         const text = await res.text();
-        throw new Error(text || "保存に失敗しました");
+        throw new Error(text || root.dataset.saveFailed || "");
       }
       return res.json();
     }).then((data) => {
@@ -496,7 +498,7 @@
       updateProcessRemainders(input.dataset.processId || "");
       updatePeriodTotals();
     }).catch((err) => {
-      window.alert(err.message || "保存に失敗しました");
+      window.alert(err.message || root.dataset.saveFailed || "");
     });
   }
 
