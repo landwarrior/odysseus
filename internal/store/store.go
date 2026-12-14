@@ -50,6 +50,7 @@ func New(database *db.DB) *Store { return &Store{db: database} }
 
 // Person はログインも兼ねる人材です。パスワードそのものは持ちません。
 // Name は姓、NameKana は名です。Theme は light または dark です。
+// Language は画面の表示言語のタグです。空ならブラウザの設定に合わせます。
 // SessionVersion はログインの世代で、クッキーの値と違えばそのクッキーは使えません。
 type Person struct {
 	ID                 string
@@ -62,6 +63,7 @@ type Person struct {
 	Remarks            string
 	MustChangePassword bool
 	Theme              string
+	Language           string
 	SessionVersion     int64
 }
 
@@ -375,9 +377,9 @@ func (s *Store) GetPersonByCode(ctx context.Context, code string) (PersonAuth, e
 	var admin, active, must int
 	var manager int
 	err := s.db.QueryRow(ctx, `
-		SELECT id, code, name, name_kana, is_admin, is_manager, active, remarks, must_change_password, theme, session_version, password_hash
+		SELECT id, code, name, name_kana, is_admin, is_manager, active, remarks, must_change_password, theme, language, session_version, password_hash
 		FROM person WHERE code = ?`, code).Scan(
-		&p.ID, &p.Code, &p.Name, &p.NameKana, &admin, &manager, &active, &p.Remarks, &must, &p.Theme, &p.SessionVersion, &p.PasswordHash)
+		&p.ID, &p.Code, &p.Name, &p.NameKana, &admin, &manager, &active, &p.Remarks, &must, &p.Theme, &p.Language, &p.SessionVersion, &p.PasswordHash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return PersonAuth{}, ErrNotFound
 	}
@@ -492,6 +494,19 @@ func (s *Store) UpdateTheme(ctx context.Context, personID, theme string) error {
 		return errors.New("invalid theme")
 	}
 	res, err := s.db.Exec(ctx, `UPDATE person SET theme = ?, updated_at = ? WHERE id = ?`, theme, now(), personID)
+	if err != nil {
+		return err
+	}
+	return missing(res)
+}
+
+// UpdateLanguage は personID の表示言語を language（言語タグ。空はブラウザの設定に合わせる）に変えます。
+// タグが使える言語かどうかは呼び出し側で確かめます。
+func (s *Store) UpdateLanguage(ctx context.Context, personID, language string) error {
+	if len(language) > 35 {
+		return errors.New("invalid language")
+	}
+	res, err := s.db.Exec(ctx, `UPDATE person SET language = ?, updated_at = ? WHERE id = ?`, language, now(), personID)
 	if err != nil {
 		return err
 	}
@@ -896,7 +911,7 @@ func (s *Store) RevokeSessions(ctx context.Context, personID string) error {
 	return missing(res)
 }
 
-const personSelect = `SELECT id, code, name, name_kana, is_admin, is_manager, active, remarks, must_change_password, theme, session_version FROM person`
+const personSelect = `SELECT id, code, name, name_kana, is_admin, is_manager, active, remarks, must_change_password, theme, language, session_version FROM person`
 
 // scanner は、1行を列の値へ読み込むものです。*sql.Row と *sql.Rows の両方が満たします。
 type scanner interface{ Scan(dest ...any) error }
@@ -905,7 +920,7 @@ type scanner interface{ Scan(dest ...any) error }
 func scanPerson(row scanner) (Person, error) {
 	var p Person
 	var admin, manager, active, must int
-	err := row.Scan(&p.ID, &p.Code, &p.Name, &p.NameKana, &admin, &manager, &active, &p.Remarks, &must, &p.Theme, &p.SessionVersion)
+	err := row.Scan(&p.ID, &p.Code, &p.Name, &p.NameKana, &admin, &manager, &active, &p.Remarks, &must, &p.Theme, &p.Language, &p.SessionVersion)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Person{}, ErrNotFound
 	}

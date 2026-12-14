@@ -29,27 +29,27 @@ type homeRow struct {
 // それ以外には自分の実績入力先を出します。責任者にはアサイン案件も併記します。
 func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 	me := personFrom(r)
-	page := homePage{base: s.page(w, r, "ホーム")}
+	page := homePage{base: s.page(w, r, "home.title")}
 	if me.IsAdmin {
 		bundles, err := s.store.LoadBundlesByStatus(r.Context(), "active")
 		if err != nil {
-			s.fail(w, err)
+			s.fail(w, r, err)
 			return
 		}
 		if err := s.appendHomeRows(r, &page, bundles); err != nil {
-			s.fail(w, err)
+			s.fail(w, r, err)
 			return
 		}
 	} else {
 		managedIDs, err := s.store.ListManagedProjectIDs(r.Context(), me.ID)
 		if err != nil {
-			s.fail(w, err)
+			s.fail(w, r, err)
 			return
 		}
 		if len(managedIDs) > 0 {
 			bundles, err := s.store.LoadBundlesByIDs(r.Context(), managedIDs)
 			if err != nil {
-				s.fail(w, err)
+				s.fail(w, r, err)
 				return
 			}
 			var active []store.Bundle
@@ -59,13 +59,13 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			if err := s.appendHomeRows(r, &page, active); err != nil {
-				s.fail(w, err)
+				s.fail(w, r, err)
 				return
 			}
 		}
 		assigned, err := s.store.ListAssignedProjects(r.Context(), me.ID)
 		if err != nil {
-			s.fail(w, err)
+			s.fail(w, r, err)
 			return
 		}
 		page.Assigned = assigned

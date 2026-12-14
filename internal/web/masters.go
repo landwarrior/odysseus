@@ -42,7 +42,7 @@ type processView struct {
 func (s *Server) handleRoles(w http.ResponseWriter, r *http.Request) {
 	roles, err := s.store.ListRoles(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	views := make([]roleView, len(roles))
@@ -52,19 +52,19 @@ func (s *Server) handleRoles(w http.ResponseWriter, r *http.Request) {
 			First: i == 0, Last: i == len(roles)-1,
 		}
 	}
-	s.render(w, http.StatusOK, "roles", rolePage{base: s.page(w, r, "役割"), Roles: views})
+	s.render(w, http.StatusOK, "roles", rolePage{base: s.page(w, r, "roles.title"), Roles: views})
 }
 
 // handleRoleCreate はフォームの役割を、一覧の一番下に追加します。
 func (s *Server) handleRoleCreate(w http.ResponseWriter, r *http.Request) {
-	role, msg := readRole(r)
+	role, msg := s.readRole(r)
 	if msg != "" {
 		s.redirectWarn(w, r, "/roles", msg)
 		return
 	}
 	existing, err := s.store.ListRoles(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	var maxOrder int64
@@ -79,7 +79,7 @@ func (s *Server) handleRoleCreate(w http.ResponseWriter, r *http.Request) {
 			s.redirectWarn(w, r, "/roles", "同じ名前の役割が既にあります。")
 			return
 		}
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	s.redirect(w, r, "/roles", "登録しました。")
@@ -87,7 +87,7 @@ func (s *Server) handleRoleCreate(w http.ResponseWriter, r *http.Request) {
 
 // handleRoleUpdate はパスの役割の名前と有効フラグを更新します。並び順は変えません。
 func (s *Server) handleRoleUpdate(w http.ResponseWriter, r *http.Request) {
-	role, msg := readRole(r)
+	role, msg := s.readRole(r)
 	if msg != "" {
 		s.redirectWarn(w, r, "/roles", msg)
 		return
@@ -98,7 +98,7 @@ func (s *Server) handleRoleUpdate(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "見つかりません。", http.StatusNotFound)
 			return
 		}
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	role.ID = current.ID
@@ -112,7 +112,7 @@ func (s *Server) handleRoleUpdate(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "見つかりません。", http.StatusNotFound)
 			return
 		}
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	s.redirect(w, r, "/roles", "登録しました。")
@@ -129,7 +129,7 @@ func (s *Server) handleRoleDelete(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "見つかりません。", http.StatusNotFound)
 			return
 		}
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	s.redirect(w, r, "/roles", "削除しました。")
@@ -144,7 +144,7 @@ func (s *Server) handleRoleMove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	if !moved {
@@ -155,12 +155,12 @@ func (s *Server) handleRoleMove(w http.ResponseWriter, r *http.Request) {
 }
 
 // readRole は r のフォームから、役割の名前と有効フラグを読みます。並び順は含みません。
-func readRole(r *http.Request) (store.Role, string) {
+func (s *Server) readRole(r *http.Request) (store.Role, string) {
 	role := store.Role{Name: formText(r, "name"), Active: checkbox(r, "active")}
 	if role.Name == "" {
 		return role, "名前を入力してください。"
 	}
-	if msg := limitRunes(role.Name, "名前", 32); msg != "" {
+	if msg := limitRunes(s.locale(r), role.Name, "名前", 32); msg != "" {
 		return role, msg
 	}
 	return role, ""
@@ -184,7 +184,7 @@ func (s *Server) findRole(r *http.Request, id string) (store.Role, error) {
 func (s *Server) handleProcesses(w http.ResponseWriter, r *http.Request) {
 	processes, err := s.store.ListProcesses(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	views := make([]processView, len(processes))
@@ -195,21 +195,21 @@ func (s *Server) handleProcesses(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.render(w, http.StatusOK, "processes", processPage{
-		base: s.page(w, r, "工程"), Processes: views,
+		base: s.page(w, r, "processes.title"), Processes: views,
 		Colors: schedule.PhaseColors, ColorLabels: schedule.PhaseColorLabels,
 	})
 }
 
 // handleProcessCreate はフォームの工程を、一覧の一番下に追加します。
 func (s *Server) handleProcessCreate(w http.ResponseWriter, r *http.Request) {
-	process, msg := readProcess(r)
+	process, msg := s.readProcess(r)
 	if msg != "" {
 		s.redirectWarn(w, r, "/processes", msg)
 		return
 	}
 	existing, err := s.store.ListProcesses(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	var maxOrder int64
@@ -224,7 +224,7 @@ func (s *Server) handleProcessCreate(w http.ResponseWriter, r *http.Request) {
 			s.redirectWarn(w, r, "/processes", "同じ名前の工程が既にあります。")
 			return
 		}
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	s.redirect(w, r, "/processes", "登録しました。")
@@ -232,7 +232,7 @@ func (s *Server) handleProcessCreate(w http.ResponseWriter, r *http.Request) {
 
 // handleProcessUpdate はパスの工程の名前と有効フラグを更新します。並び順は変えません。
 func (s *Server) handleProcessUpdate(w http.ResponseWriter, r *http.Request) {
-	process, msg := readProcess(r)
+	process, msg := s.readProcess(r)
 	if msg != "" {
 		s.redirectWarn(w, r, "/processes", msg)
 		return
@@ -243,7 +243,7 @@ func (s *Server) handleProcessUpdate(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "見つかりません。", http.StatusNotFound)
 			return
 		}
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	process.ID = current.ID
@@ -257,7 +257,7 @@ func (s *Server) handleProcessUpdate(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "見つかりません。", http.StatusNotFound)
 			return
 		}
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	s.redirect(w, r, "/processes", "登録しました。")
@@ -272,7 +272,7 @@ func (s *Server) handleProcessMove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	if !moved {
@@ -293,14 +293,14 @@ func (s *Server) handleProcessDelete(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "見つかりません。", http.StatusNotFound)
 			return
 		}
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	s.redirect(w, r, "/processes", "削除しました。")
 }
 
 // readProcess は r のフォームから、工程の名前、有効フラグ、背景色を読みます。並び順は含みません。
-func readProcess(r *http.Request) (store.Process, string) {
+func (s *Server) readProcess(r *http.Request) (store.Process, string) {
 	process := store.Process{
 		Name: formText(r, "name"), Active: checkbox(r, "active"),
 		Color: schedule.NormalizeColor(formText(r, "color")),
@@ -308,7 +308,7 @@ func readProcess(r *http.Request) (store.Process, string) {
 	if process.Name == "" {
 		return process, "名前を入力してください。"
 	}
-	if msg := limitRunes(process.Name, "名前", 32); msg != "" {
+	if msg := limitRunes(s.locale(r), process.Name, "名前", 32); msg != "" {
 		return process, msg
 	}
 	return process, ""

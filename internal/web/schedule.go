@@ -128,11 +128,11 @@ func (s *Server) handleProjects(w http.ResponseWriter, r *http.Request) {
 	}
 	projects, err := s.store.ListProjects(r.Context(), status)
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	page, err := s.buildSchedulePage(w, r, scheduleBuildInput{
-		Title:       "プロジェクト",
+		Title:       "projects.title",
 		Projects:    projects,
 		From:        from,
 		To:          to,
@@ -142,7 +142,7 @@ func (s *Server) handleProjects(w http.ResponseWriter, r *http.Request) {
 		RangeAction: "/projects",
 	})
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	s.render(w, http.StatusOK, "projects", page)
@@ -157,7 +157,7 @@ func (s *Server) handleProjectSchedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	from, to, months, err := s.scheduleRange(r)
@@ -166,7 +166,7 @@ func (s *Server) handleProjectSchedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	page, err := s.buildSchedulePage(w, r, scheduleBuildInput{
-		Title:       "スケジュール",
+		Title:       "schedule.title",
 		Projects:    []store.Project{project},
 		Project:     project,
 		From:        from,
@@ -176,7 +176,7 @@ func (s *Server) handleProjectSchedule(w http.ResponseWriter, r *http.Request) {
 		RangeAction: "/projects/" + id + "/schedule",
 	})
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	s.render(w, http.StatusOK, "projects", page)
@@ -766,12 +766,12 @@ func (s *Server) handleAllocationSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err != nil {
-			s.fail(w, err)
+			s.fail(w, r, err)
 			return
 		}
 		ok, err := s.canManageProject(r.Context(), me, task.ProjectID)
 		if err != nil {
-			s.fail(w, err)
+			s.fail(w, r, err)
 			return
 		}
 		if !ok {
@@ -779,12 +779,12 @@ func (s *Server) handleAllocationSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := s.store.UpsertTaskAllocation(r.Context(), task.ID, ym, decade, minutes); err != nil {
-			s.fail(w, err)
+			s.fail(w, r, err)
 			return
 		}
 		totals, err := s.store.AllocationTotalsByTask(r.Context(), []string{task.ID})
 		if err != nil {
-			s.fail(w, err)
+			s.fail(w, r, err)
 			return
 		}
 		allocated := totals[task.ID]
@@ -811,12 +811,12 @@ func (s *Server) handleAllocationSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	ok, err := s.canManageProject(r.Context(), me, line.ProjectID)
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	if !ok {
@@ -824,17 +824,17 @@ func (s *Server) handleAllocationSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.store.UpsertProcessAllocation(r.Context(), line.ID, ym, decade, minutes); err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	est, err := s.processEstimateMinutes(r.Context(), line)
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	totals, err := s.store.AllocationTotalsByProcess(r.Context(), []string{line.ID})
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	allocated := totals[line.ID]

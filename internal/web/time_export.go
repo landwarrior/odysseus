@@ -18,7 +18,7 @@ import (
 // 使えるのは管理者と本人だけです。責任者の代行閲覧では出せません。
 func (s *Server) handleTimeExport(w http.ResponseWriter, r *http.Request) {
 	me := personFrom(r)
-	date, msg := normalizeDate(r.URL.Query().Get("date"), true)
+	date, msg := normalizeDate(s.locale(r), r.URL.Query().Get("date"), true)
 	if msg != "" {
 		date = time.Now().Format("2006-01-02")
 	}
@@ -36,39 +36,39 @@ func (s *Server) handleTimeExport(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "人材が見つかりません。", http.StatusNotFound)
 			return
 		}
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 
 	yearMonth := date[:7]
 	days, err := export.MonthDays(yearMonth)
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	monthStart := days[0]
 	start, err := time.ParseInLocation("2006-01-02", monthStart, time.Local)
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	monthUntil := start.AddDate(0, 1, 0).Format("2006-01-02")
 
 	entries, err := s.store.ListPersonActualEntries(r.Context(), personID, monthStart, monthUntil)
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	holidays, err := s.store.ListHolidayDates(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	data := export.BuildActualMonth(person.Code, person.FullName(), yearMonth, days, entries)
 
 	var buf bytes.Buffer
 	if err := export.WriteActualMonthXLSX(&buf, data, holidays); err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 

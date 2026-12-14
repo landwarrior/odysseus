@@ -28,6 +28,7 @@ import (
 
 	"odysseus/internal/calc"
 	"odysseus/internal/config"
+	"odysseus/internal/i18n"
 	"odysseus/internal/store"
 
 	"golang.org/x/crypto/bcrypt"
@@ -37,13 +38,14 @@ import (
 var assets embed.FS
 
 // Server は画面の描画と、ログイン状態の確認を持っています。
-// Dev のときは funcs と webDir から、リクエストごとにテンプレートを読み直します。
+// tmpls は言語タグごとのテンプレート集合で、t などの関数がその言語に結び付いています。
+// Dev のときは webDir から、リクエストごとにテンプレートを読み直します。
 // logins はログイン失敗の回数、dummyHash は存在しないユーザーコードでも照合の時間を揃えるためのハッシュです。
 type Server struct {
 	store     *store.Store
 	cfg       config.Config
-	tmpl      *template.Template
-	funcs     template.FuncMap
+	texts     *i18n.Catalog
+	tmpls     map[string]*template.Template
 	webDir    string
 	logins    *loginLimiter
 	dummyHash []byte
@@ -52,15 +54,22 @@ type Server struct {
 // base はどの画面にも共通の見出し、CSRF トークン、通知、ログイン利用者です。
 // Flash は成功、Warn は入力や業務ルールの誤り、Error は想定外の失敗です。
 // Theme は light または dark で、人材テーブルへ保存します。
+// Lang は表示言語のタグ、Locales は選べる言語、Path は言語を切り替えたあとに戻る先です。
 type base struct {
-	Title string
-	CSRF  string
-	Flash string
-	Warn  string
-	Error string
-	Theme string
-	Me    *store.Person
+	Title   string
+	CSRF    string
+	Flash   string
+	Warn    string
+	Error   string
+	Theme   string
+	Me      *store.Person
+	Lang    string
+	Locales []*i18n.Locale
+	Path    string
 }
+
+// langTag は描画に使う言語のタグです。render がテンプレート集合を選ぶときに使います。
+func (b base) langTag() string { return b.Lang }
 
 // session はログインクッキーの中身です。CSRF はフォーム改ざんの照合に使います。
 // Ver は発行時の人材のログイン世代です。人材側の世代が進んでいたら、このクッキーは使えません。
@@ -77,6 +86,7 @@ type ctxKey int
 const (
 	ctxPerson ctxKey = iota
 	ctxSession
+	ctxLocale
 )
 
 // NewServer は st（保存処理）と cfg（設定）から画面サーバを作ります。
@@ -88,14 +98,45 @@ func NewServer(st *store.Store, cfg config.Config) (*Server, error) {
 	if cfg.StandardMinutes <= 0 {
 		cfg.StandardMinutes = 480
 	}
-	funcs := template.FuncMap{
+	texts, err := i18n.Load(filepath.Join(cfg.DataDir, "locales"))
+	if err != nil {
+		return nil, fmt.Errorf("言語ファイル: %w", err)
+	}
+	dummyHash, err := bcrypt.GenerateFromPassword([]byte(newToken()), bcrypt.DefaultCost)
+	if err != nil {
+		return nil, err
+	}
+	s := &Server{store: st, cfg: cfg, texts: texts, logins: newLoginLimiter(), dummyHash: dummyHash}
+	if cfg.Dev {
+		s.webDir = cfg.WebDir
+		if _, err := s.loadTemplates(texts.Default()); err != nil {
+			return nil, fmt.Errorf("開発モードのテンプレート (%s): %w", filepath.Join(cfg.WebDir, "templates"), err)
+		}
+		return s, nil
+	}
+	s.tmpls = map[string]*template.Template{}
+	for _, loc := range texts.Locales() {
+		tmpl, err := template.New("").Funcs(s.funcs(loc)).ParseFS(assets, "templates/*.html")
+		if err != nil {
+			return nil, err
+		}
+		s.tmpls[loc.Tag] = tmpl
+	}
+	return s, nil
+}
+
+// funcs はテンプレートから呼ぶ関数です。文言を返すものは loc の言語で返します。
+func (s *Server) funcs(loc *i18n.Locale) template.FuncMap {
+	return template.FuncMap{
+		"t":        loc.T,
+		"th":       loc.HTML,
 		"yen":      calc.FormatYen,
-		"yenp":     formatYenPtr,
+		"yenp":     func(n *int64) string { return formatYenPtr(loc, n) },
 		"nump":     formatNumberPtr,
 		"hours":    calc.FormatHours,
-		"pdays":    func(n int64) string { return calc.FormatPersonDays(n, cfg.StandardMinutes) },
-		"status":   statusLabel,
-		"rateKind": store.RateKindLabel,
+		"pdays":    func(n int64) string { return calc.FormatPersonDays(n, s.cfg.StandardMinutes) },
+		"status":   func(status string) string { return statusLabel(loc, status) },
+		"rateKind": func(kind string) string { return rateKindLabel(loc, kind) },
 		"sub":      func(a, b int64) int64 { return a - b },
 		"day": func(s string) string {
 			if s == "" {
@@ -104,24 +145,6 @@ func NewServer(st *store.Store, cfg config.Config) (*Server, error) {
 			return s
 		},
 	}
-	dummyHash, err := bcrypt.GenerateFromPassword([]byte(newToken()), bcrypt.DefaultCost)
-	if err != nil {
-		return nil, err
-	}
-	s := &Server{store: st, cfg: cfg, funcs: funcs, logins: newLoginLimiter(), dummyHash: dummyHash}
-	if cfg.Dev {
-		s.webDir = cfg.WebDir
-		if _, err := s.loadTemplates(); err != nil {
-			return nil, fmt.Errorf("開発モードのテンプレート (%s): %w", filepath.Join(cfg.WebDir, "templates"), err)
-		}
-		return s, nil
-	}
-	tmpl, err := template.New("").Funcs(funcs).ParseFS(assets, "templates/*.html")
-	if err != nil {
-		return nil, err
-	}
-	s.tmpl = tmpl
-	return s, nil
 }
 
 // Handler は URL と処理の対応表を返します。
@@ -133,6 +156,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /password", s.requireLogin(s.handlePasswordGet))
 	mux.HandleFunc("POST /password", s.requireLogin(s.handlePasswordPost))
 	mux.HandleFunc("POST /theme", s.requireLogin(s.handleThemeSave))
+	mux.HandleFunc("POST /language", s.handleLanguage)
 	mux.HandleFunc("GET /", s.requireLogin(s.handleHome))
 
 	mux.HandleFunc("GET /projects", s.requireLogin(s.handleProjects))
@@ -227,7 +251,7 @@ func (s *Server) requireLogin(next http.HandlerFunc) http.HandlerFunc {
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 		if r.Method == http.MethodPost {
 			if err := r.ParseForm(); err != nil {
-				http.Error(w, "入力が大きすぎるか、形式が不正です。", http.StatusBadRequest)
+				http.Error(w, s.resolveLocale(r, nil).T("error.bad_form"), http.StatusBadRequest)
 				return
 			}
 		}
@@ -236,8 +260,9 @@ func (s *Server) requireLogin(next http.HandlerFunc) http.HandlerFunc {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}
+		loc := s.resolveLocale(r, me)
 		if r.Method == http.MethodPost && !csrfOK(r.FormValue("csrf"), sess.CSRF) {
-			http.Error(w, "ページの有効期限が切れました。戻って再度操作してください。", http.StatusBadRequest)
+			http.Error(w, loc.T("error.csrf"), http.StatusBadRequest)
 			return
 		}
 		if me.MustChangePassword && r.URL.Path != "/password" && r.URL.Path != "/logout" && r.URL.Path != "/theme" {
@@ -246,6 +271,7 @@ func (s *Server) requireLogin(next http.HandlerFunc) http.HandlerFunc {
 		}
 		ctx := context.WithValue(r.Context(), ctxPerson, me)
 		ctx = context.WithValue(ctx, ctxSession, sess)
+		ctx = context.WithValue(ctx, ctxLocale, loc)
 		next(&sessionRefresher{ResponseWriter: w, s: s, ctx: r.Context(), sess: sess}, r.WithContext(ctx))
 	}
 }
@@ -300,7 +326,7 @@ func (w *sessionRefresher) refresh() {
 func (s *Server) requireAdmin(next http.HandlerFunc) http.HandlerFunc {
 	return s.requireLogin(func(w http.ResponseWriter, r *http.Request) {
 		if !personFrom(r).IsAdmin {
-			http.Error(w, "管理者権限がありません。", http.StatusForbidden)
+			http.Error(w, s.T(r, "error.admin_only"), http.StatusForbidden)
 			return
 		}
 		next(w, r)
@@ -312,7 +338,7 @@ func (s *Server) requireProjectCreator(next http.HandlerFunc) http.HandlerFunc {
 	return s.requireLogin(func(w http.ResponseWriter, r *http.Request) {
 		me := personFrom(r)
 		if me == nil || (!me.IsAdmin && !me.IsManager) {
-			http.Error(w, "プロジェクトを作成する権限がありません。", http.StatusForbidden)
+			http.Error(w, s.T(r, "error.project_create_forbidden"), http.StatusForbidden)
 			return
 		}
 		next(w, r)
@@ -324,11 +350,11 @@ func (s *Server) requireProjectEditor(next http.HandlerFunc) http.HandlerFunc {
 	return s.requireLogin(func(w http.ResponseWriter, r *http.Request) {
 		ok, err := s.canManageProject(r.Context(), personFrom(r), r.PathValue("id"))
 		if err != nil {
-			s.fail(w, err)
+			s.fail(w, r, err)
 			return
 		}
 		if !ok {
-			http.Error(w, "この案件を編集する権限がありません。", http.StatusForbidden)
+			http.Error(w, s.T(r, "error.project_edit_forbidden"), http.StatusForbidden)
 			return
 		}
 		next(w, r)
@@ -501,30 +527,52 @@ func (s *Server) redirectWarn(w http.ResponseWriter, r *http.Request, path, msg 
 	http.Redirect(w, r, path, http.StatusSeeOther)
 }
 
-// page は title を見出しにした、画面共通の情報を作ります。r の通知はここで消費します。
-func (s *Server) page(w http.ResponseWriter, r *http.Request, title string) base {
+// page は titleKey の文を見出しにした、画面共通の情報を作ります。r の通知はここで消費します。
+func (s *Server) page(w http.ResponseWriter, r *http.Request, titleKey string) base {
 	flash, warn, errMsg := s.takeNotice(w, r)
-	me := personFrom(r)
-	return base{Title: title, CSRF: sessionFrom(r).CSRF, Flash: flash, Warn: warn, Error: errMsg, Theme: personTheme(me), Me: me}
+	b := s.bare(r, titleKey)
+	b.Flash, b.Warn, b.Error = flash, warn, errMsg
+	return b
 }
 
-// loadTemplates は webDir の HTML を読み、テンプレート集合を返します。
+// bare は通知を読まずに、titleKey の文を見出しにした画面共通の情報を作ります。
+func (s *Server) bare(r *http.Request, titleKey string) base {
+	me := personFrom(r)
+	loc := s.locale(r)
+	path := "/"
+	if r.Method == http.MethodGet {
+		path = r.URL.RequestURI()
+	}
+	return base{
+		Title: loc.T(titleKey), CSRF: sessionFrom(r).CSRF, Theme: personTheme(me), Me: me,
+		Lang: loc.Tag, Locales: s.texts.Locales(), Path: path,
+	}
+}
+
+// loadTemplates は webDir の HTML を、loc の言語の関数で読みます。
 // 開発モードではリクエストのたびに呼び、保存した変更をすぐ画面に出します。
-func (s *Server) loadTemplates() (*template.Template, error) {
+func (s *Server) loadTemplates(loc *i18n.Locale) (*template.Template, error) {
 	pattern := filepath.Join(s.webDir, "templates", "*.html")
-	return template.New("").Funcs(s.funcs).ParseGlob(pattern)
+	return template.New("").Funcs(s.funcs(loc)).ParseGlob(pattern)
 }
 
 // render は name のテンプレートを data で描画し、status の HTTP 状態で w に書きます。
+// 言語は data の base（Lang）で選びます。無ければ既定の言語です。
 func (s *Server) render(w http.ResponseWriter, status int, name string, data any) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	tmpl := s.tmpl
+	loc := s.texts.Default()
+	if d, ok := data.(interface{ langTag() string }); ok {
+		if l, ok := s.texts.Get(d.langTag()); ok {
+			loc = l
+		}
+	}
+	tmpl := s.tmpls[loc.Tag]
 	if s.cfg.Dev {
-		fresh, err := s.loadTemplates()
+		fresh, err := s.loadTemplates(loc)
 		if err != nil {
 			log.Printf("template reload: %v", err)
-			http.Error(w, "テンプレートの読み込みに失敗しました", http.StatusInternalServerError)
+			http.Error(w, "template error", http.StatusInternalServerError)
 			return
 		}
 		tmpl = fresh
@@ -536,23 +584,27 @@ func (s *Server) render(w http.ResponseWriter, status int, name string, data any
 }
 
 // fail は err をログに残し、w には想定外の失敗として赤い通知だけ返します。SQL の中身は画面に出しません。
-func (s *Server) fail(w http.ResponseWriter, err error) {
+// 文言は r の利用者の言語です。
+func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	log.Printf("error: %v", err)
-	s.render(w, http.StatusInternalServerError, "failure", base{Title: "エラー", Error: "処理に失敗しました。", Theme: defaultTheme})
+	b := s.bare(r, "error.title")
+	b.Error = s.T(r, "error.failed")
+	b.CSRF, b.Me, b.Theme = "", nil, defaultTheme
+	s.render(w, http.StatusInternalServerError, "failure", b)
 }
 
-// initialHint は初期パスワードのファイルが残っているとき、ログイン画面用の案内を返します。
-func (s *Server) initialHint() string {
+// initialHint は初期パスワードのファイルが残っているとき、ログイン画面用の案内を loc の言語で返します。
+func (s *Server) initialHint(loc *i18n.Locale) string {
 	if _, err := os.Stat(filepath.Join(s.cfg.DataDir, "initial-admin.txt")); err == nil {
-		return "初期パスワードは data/initial-admin.txt と、起動した画面に出しています。"
+		return loc.T("login.initial_hint")
 	}
 	return ""
 }
 
-// formatYenPtr は n が nil なら「未設定」、そうでなければ円の表記を返します。
-func formatYenPtr(n *int64) string {
+// formatYenPtr は n が nil なら loc の言語で「未設定」、そうでなければ円の表記を返します。
+func formatYenPtr(loc *i18n.Locale, n *int64) string {
 	if n == nil {
-		return "未設定"
+		return loc.T("common.unset")
 	}
 	return calc.FormatYen(*n)
 }
@@ -565,18 +617,22 @@ func formatNumberPtr(n *int64) string {
 	return calc.FormatComma(*n)
 }
 
-// statusLabel は status（planning、active、closed）を画面用の日本語にします。
-func statusLabel(status string) string {
+// statusLabel は status（planning、active、closed）を loc の言語の名前にします。
+func statusLabel(loc *i18n.Locale, status string) string {
 	switch status {
-	case "planning":
-		return "計画中"
-	case "active":
-		return "進行中"
-	case "closed":
-		return "完了"
+	case "planning", "active", "closed":
+		return loc.T("status." + status)
 	default:
 		return status
 	}
+}
+
+// rateKindLabel は kind（hourly、monthly）を loc の言語の名前（請負、準委任）にします。
+func rateKindLabel(loc *i18n.Locale, kind string) string {
+	if kind == store.RateKindMonthly {
+		return loc.T("rate_kind.monthly")
+	}
+	return loc.T("rate_kind.hourly")
 }
 
 // csrfOK は got（フォームの値）と want（セッションの値）が一致するかを、比較時間を揃えて判定します。

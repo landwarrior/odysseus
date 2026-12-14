@@ -12,11 +12,11 @@ const defaultTheme = "light"
 func (s *Server) handleThemeSave(w http.ResponseWriter, r *http.Request) {
 	theme := formText(r, "theme")
 	if !validTheme(theme) {
-		http.Error(w, "テーマが不正です。", http.StatusBadRequest)
+		http.Error(w, s.T(r, "error.bad_theme"), http.StatusBadRequest)
 		return
 	}
 	if err := s.store.UpdateTheme(r.Context(), personFrom(r).ID, theme); err != nil {
-		s.fail(w, err)
+		s.fail(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

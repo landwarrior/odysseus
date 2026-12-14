@@ -291,6 +291,41 @@ header.top .theme-option[aria-pressed="true"]:hover {
 header.top .theme-option:hover:not([aria-pressed="true"]) {
   background: var(--secondary-hover);
 }
+header.top .language-picker {
+  display: grid;
+  gap: 0.4rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--line);
+}
+header.top .language-label {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+header.top .language-picker select {
+  width: 100%;
+}
+.language-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+.login-page .language-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem 0.6rem;
+  margin-top: 0.75rem;
+}
+.login-page .language-label {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.login-page .language-note {
+  flex-basis: 100%;
+  text-align: center;
+}
 header.top .user-panel > form button {
   width: 100%;
   background: transparent;
