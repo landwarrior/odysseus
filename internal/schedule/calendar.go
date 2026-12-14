@@ -15,18 +15,8 @@ var DecadeLabels = map[int]string{
 	3: "下旬",
 }
 
-// PhaseColors は工程マスタで選べる背景色です。
+// PhaseColors は工程マスタで選べる背景色です。表示名は画面の言語ファイル（color.<値>）にあります。
 var PhaseColors = []string{"cyan", "orange", "green", "lavender", "rose", "yellow"}
-
-// PhaseColorLabels は背景色の表示名です。
-var PhaseColorLabels = map[string]string{
-	"cyan":     "水色",
-	"orange":   "橙色",
-	"green":    "緑色",
-	"lavender": "藤色",
-	"rose":     "桃色",
-	"yellow":   "黄色",
-}
 
 // NormalizeColor は value を許容色に揃えます。不正なら水色です。
 func NormalizeColor(value string) string {

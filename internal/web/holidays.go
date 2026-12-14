@@ -33,7 +33,7 @@ func (s *Server) handleHolidayCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := formText(r, "name")
-	if m := limitRunes(s.locale(r), name, "名称", 64); m != "" {
+	if m := limitRunes(s.locale(r), name, s.T(r, "holidays.name"), 64); m != "" {
 		s.redirectWarn(w, r, "/holidays", m)
 		return
 	}
@@ -41,26 +41,26 @@ func (s *Server) handleHolidayCreate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.redirect(w, r, "/holidays", "登録しました。")
+	s.redirect(w, r, "/holidays", s.T(r, "flash.saved"))
 }
 
 // handleHolidayUpdate はパスの日付の名称を更新します。
 func (s *Server) handleHolidayUpdate(w http.ResponseWriter, r *http.Request) {
 	date := r.PathValue("date")
 	name := formText(r, "name")
-	if m := limitRunes(s.locale(r), name, "名称", 64); m != "" {
+	if m := limitRunes(s.locale(r), name, s.T(r, "holidays.name"), 64); m != "" {
 		s.redirectWarn(w, r, "/holidays", m)
 		return
 	}
 	if err := s.store.UpdateHolidayName(r.Context(), date, name); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			http.Error(w, "見つかりません。", http.StatusNotFound)
+			http.Error(w, s.T(r, "error.not_found"), http.StatusNotFound)
 			return
 		}
 		s.fail(w, r, err)
 		return
 	}
-	s.redirect(w, r, "/holidays", "更新しました。")
+	s.redirect(w, r, "/holidays", s.T(r, "flash.updated"))
 }
 
 // handleHolidayDelete はパスの日付の祝日を削除します。
@@ -68,11 +68,11 @@ func (s *Server) handleHolidayDelete(w http.ResponseWriter, r *http.Request) {
 	date := r.PathValue("date")
 	if err := s.store.DeleteHoliday(r.Context(), date); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			http.Error(w, "見つかりません。", http.StatusNotFound)
+			http.Error(w, s.T(r, "error.not_found"), http.StatusNotFound)
 			return
 		}
 		s.fail(w, r, err)
 		return
 	}
-	s.redirect(w, r, "/holidays", "削除しました。")
+	s.redirect(w, r, "/holidays", s.T(r, "flash.deleted"))
 }

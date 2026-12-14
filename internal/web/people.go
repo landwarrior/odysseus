@@ -72,7 +72,7 @@ func (s *Server) handlePersonCreate(w http.ResponseWriter, r *http.Request) {
 	person, err := s.store.InsertPerson(r.Context(), in)
 	if errors.Is(err, store.ErrConflict) {
 		s.render(w, http.StatusBadRequest, "person_form", personPage{
-			base: warnBase(s.page(w, r, "people.new_title"), "このユーザーコードは既に使われています。"), IsNew: true, Person: postedPerson(in),
+			base: warnBase(s.page(w, r, "people.new_title"), s.T(r, "people.code_conflict")), IsNew: true, Person: postedPerson(in),
 		})
 		return
 	}
@@ -80,7 +80,7 @@ func (s *Server) handlePersonCreate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.redirect(w, r, "/people/"+person.ID, "登録しました。続けて単価を登録してください。")
+	s.redirect(w, r, "/people/"+person.ID, s.T(r, "people.created"))
 }
 
 // handlePersonEdit はパスの人材 ID の編集画面を出します。
@@ -101,35 +101,35 @@ func (s *Server) handlePersonUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if id == personFrom(r).ID && !in.Active {
-		s.renderPersonError(w, r, id, in, "自分自身は無効にできません。")
+		s.renderPersonError(w, r, id, in, s.T(r, "people.cannot_deactivate_self"))
 		return
 	}
 	if err := s.store.UpdatePerson(r.Context(), id, in); err != nil {
 		switch {
 		case errors.Is(err, store.ErrConflict):
-			s.renderPersonError(w, r, id, in, "このユーザーコードは既に使われています。")
+			s.renderPersonError(w, r, id, in, s.T(r, "people.code_conflict"))
 		case errors.Is(err, store.ErrLastAdmin):
-			s.renderPersonError(w, r, id, in, "最後の有効な管理者は外せません。")
+			s.renderPersonError(w, r, id, in, s.T(r, "people.last_admin"))
 		case errors.Is(err, store.ErrNotFound):
-			http.Error(w, "見つかりません。", http.StatusNotFound)
+			http.Error(w, s.T(r, "error.not_found"), http.StatusNotFound)
 		default:
 			s.fail(w, r, err)
 		}
 		return
 	}
-	s.redirect(w, r, "/people/"+id, "登録しました。")
+	s.redirect(w, r, "/people/"+id, s.T(r, "flash.saved"))
 }
 
 // handlePersonDelete は、確認用に入力したユーザーコードが一致したときだけ削除します。
 func (s *Server) handlePersonDelete(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if id == personFrom(r).ID {
-		s.redirectWarn(w, r, "/people/"+id, "自分自身は削除できません。")
+		s.redirectWarn(w, r, "/people/"+id, s.T(r, "people.cannot_delete_self"))
 		return
 	}
 	person, err := s.store.GetPerson(r.Context(), id)
 	if errors.Is(err, store.ErrNotFound) {
-		http.Error(w, "見つかりません。", http.StatusNotFound)
+		http.Error(w, s.T(r, "error.not_found"), http.StatusNotFound)
 		return
 	}
 	if err != nil {
@@ -137,22 +137,22 @@ func (s *Server) handlePersonDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if formText(r, "confirm_code") != person.Code {
-		s.redirectWarn(w, r, "/people/"+id, "削除するにはユーザーコードを正しく入力してください。")
+		s.redirectWarn(w, r, "/people/"+id, s.T(r, "people.delete_code_mismatch"))
 		return
 	}
 	if err := s.store.DeletePerson(r.Context(), id); err != nil {
 		if errors.Is(err, store.ErrInUse) {
-			s.redirectWarn(w, r, "/people/"+id, "アサインがあるため削除できません。無効にしてください。")
+			s.redirectWarn(w, r, "/people/"+id, s.T(r, "people.in_use"))
 			return
 		}
 		if errors.Is(err, store.ErrLastAdmin) {
-			s.redirectWarn(w, r, "/people/"+id, "最後の有効な管理者は削除できません。")
+			s.redirectWarn(w, r, "/people/"+id, s.T(r, "people.last_admin_delete"))
 			return
 		}
 		s.fail(w, r, err)
 		return
 	}
-	s.redirect(w, r, "/people", "削除しました。")
+	s.redirect(w, r, "/people", s.T(r, "flash.deleted"))
 }
 
 // handleRateCreate はパスの人材に、役割、適用開始日、時間単価・月間単価を追加します。
@@ -160,7 +160,7 @@ func (s *Server) handleRateCreate(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if _, err := s.store.GetPerson(r.Context(), id); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			http.Error(w, "見つかりません。", http.StatusNotFound)
+			http.Error(w, s.T(r, "error.not_found"), http.StatusNotFound)
 			return
 		}
 		s.fail(w, r, err)
@@ -169,18 +169,18 @@ func (s *Server) handleRateCreate(w http.ResponseWriter, r *http.Request) {
 	date, msg := normalizeDate(s.locale(r), r.FormValue("from_date"), true)
 	hourly, herr := calc.ParseYen(r.FormValue("hourly_yen"))
 	if herr != nil {
-		msg = firstMsg(msg, "時間単価（円 / 時）は 0 以上の整数で入力してください。")
+		msg = firstMsg(msg, s.T(r, "rates.hourly_invalid"))
 	}
 	monthly, merr := calc.ParseYen(r.FormValue("monthly_yen"))
 	if merr != nil {
-		msg = firstMsg(msg, "月間単価（円 / 月）は 0 以上の整数で入力してください。")
+		msg = firstMsg(msg, s.T(r, "rates.monthly_invalid"))
 	}
 	if hourly == nil && monthly == nil {
-		msg = firstMsg(msg, "時間単価か月間単価のどちらかを入力してください。0 円でも登録できます。")
+		msg = firstMsg(msg, s.T(r, "rates.amount_required"))
 	}
 	roleID := formText(r, "role_id")
 	if roleID == "" {
-		msg = firstMsg(msg, "役割を選択してください。")
+		msg = firstMsg(msg, s.T(r, "rates.role_required"))
 	}
 	if msg != "" {
 		s.redirectWarn(w, r, "/people/"+id, msg)
@@ -190,13 +190,13 @@ func (s *Server) handleRateCreate(w http.ResponseWriter, r *http.Request) {
 		PersonID: id, RoleID: roleID, FromDate: date, HourlyYen: hourly, MonthlyYen: monthly,
 	}); err != nil {
 		if errors.Is(err, store.ErrConflict) {
-			s.redirectWarn(w, r, "/people/"+id, "同じ役割と適用開始日の単価が既にあります。")
+			s.redirectWarn(w, r, "/people/"+id, s.T(r, "rates.conflict"))
 			return
 		}
 		s.fail(w, r, err)
 		return
 	}
-	s.redirect(w, r, "/people/"+id, "単価を登録しました。")
+	s.redirect(w, r, "/people/"+id, s.T(r, "rates.created"))
 }
 
 // handleRateDelete はパスの人材に属する単価を削除します。
@@ -204,20 +204,20 @@ func (s *Server) handleRateDelete(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if err := s.store.DeleteRate(r.Context(), id, r.PathValue("rateID")); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			http.Error(w, "見つかりません。", http.StatusNotFound)
+			http.Error(w, s.T(r, "error.not_found"), http.StatusNotFound)
 			return
 		}
 		s.fail(w, r, err)
 		return
 	}
-	s.redirect(w, r, "/people/"+id, "単価を削除しました。")
+	s.redirect(w, r, "/people/"+id, s.T(r, "rates.deleted"))
 }
 
 // loadPerson はパスの人材と、その単価、役割一覧を読みます。無ければ 404 で false です。
 func (s *Server) loadPerson(w http.ResponseWriter, r *http.Request) (personPage, bool) {
 	person, err := s.store.GetPerson(r.Context(), r.PathValue("id"))
 	if errors.Is(err, store.ErrNotFound) {
-		http.Error(w, "見つかりません。", http.StatusNotFound)
+		http.Error(w, s.T(r, "error.not_found"), http.StatusNotFound)
 		return personPage{}, false
 	}
 	if err != nil {
@@ -265,15 +265,15 @@ func (s *Server) readPerson(r *http.Request, passwordRequired bool) (store.NewPe
 	}
 	var msg string
 	if in.Code == "" {
-		msg = "ユーザーコードを入力してください。"
+		msg = s.T(r, "people.code_required")
 	}
-	msg = firstMsg(msg, limitRunes(s.locale(r), in.Code, "ユーザーコード", 32))
+	msg = firstMsg(msg, limitRunes(s.locale(r), in.Code, s.T(r, "login.code"), 32))
 	if in.Name == "" {
-		msg = firstMsg(msg, "氏名を入力してください。")
+		msg = firstMsg(msg, s.T(r, "people.name_required"))
 	}
-	msg = firstMsg(msg, limitRunes(s.locale(r), in.Name, "氏名", 128))
-	msg = firstMsg(msg, limitRunes(s.locale(r), in.NameKana, "カナ", 128))
-	msg = firstMsg(msg, limitRunes(s.locale(r), in.Remarks, "備考", 1000))
+	msg = firstMsg(msg, limitRunes(s.locale(r), in.Name, s.T(r, "people.family_name"), 128))
+	msg = firstMsg(msg, limitRunes(s.locale(r), in.NameKana, s.T(r, "people.given_name"), 128))
+	msg = firstMsg(msg, limitRunes(s.locale(r), in.Remarks, s.T(r, "common.remarks"), 1000))
 	msg = firstMsg(msg, passwordIssue(s.locale(r), in.Password, passwordRequired))
 	return in, msg
 }

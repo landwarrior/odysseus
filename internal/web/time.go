@@ -157,7 +157,7 @@ func (s *Server) handleTimeSave(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.redirect(w, r, timeURL(date, page.PersonID), "登録しました。")
+	s.redirect(w, r, timeURL(date, page.PersonID), s.T(r, "flash.saved"))
 }
 
 // prepareTime は実績画面の表示データを作り、errMsg を警告として載せます。表示できないときは false です。

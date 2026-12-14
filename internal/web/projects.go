@@ -84,7 +84,7 @@ func (s *Server) handleProjectCreate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.redirect(w, r, "/projects/"+id, "登録しました。")
+	s.redirect(w, r, "/projects/"+id, s.T(r, "flash.saved"))
 }
 
 // withDefaultManager は me が責任者権限を持つとき、ids に me.ID を足して返します。
@@ -165,20 +165,20 @@ func (s *Server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, store.ErrNotFound) {
-			http.Error(w, "見つかりません。", http.StatusNotFound)
+			http.Error(w, s.T(r, "error.not_found"), http.StatusNotFound)
 			return
 		}
 		s.fail(w, r, err)
 		return
 	}
-	s.redirect(w, r, "/projects/"+id, "登録しました。")
+	s.redirect(w, r, "/projects/"+id, s.T(r, "flash.saved"))
 }
 
 // handleProjectDelete は、確認用のプロジェクト番号が一致したときだけ案件を削除します。
 func (s *Server) handleProjectDelete(w http.ResponseWriter, r *http.Request) {
 	project, err := s.store.GetProject(r.Context(), r.PathValue("id"))
 	if errors.Is(err, store.ErrNotFound) {
-		http.Error(w, "見つかりません。", http.StatusNotFound)
+		http.Error(w, s.T(r, "error.not_found"), http.StatusNotFound)
 		return
 	}
 	if err != nil {
@@ -193,14 +193,14 @@ func (s *Server) handleProjectDelete(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.redirect(w, r, "/projects", "削除しました。")
+	s.redirect(w, r, "/projects", s.T(r, "flash.deleted"))
 }
 
 // loadProject はパスの案件と工程明細を読みます。無ければ 404 で false です。
 func (s *Server) loadProject(w http.ResponseWriter, r *http.Request) (store.Project, []store.ProcessLine, bool) {
 	project, err := s.store.GetProject(r.Context(), r.PathValue("id"))
 	if errors.Is(err, store.ErrNotFound) {
-		http.Error(w, "見つかりません。", http.StatusNotFound)
+		http.Error(w, s.T(r, "error.not_found"), http.StatusNotFound)
 		return store.Project{}, nil, false
 	}
 	if err != nil {
@@ -757,7 +757,7 @@ func (s *Server) handleAssignCreate(w http.ResponseWriter, r *http.Request) {
 		created++
 	}
 	if created == 1 {
-		s.redirect(w, r, "/projects/"+projectID+"/assign", "登録しました。")
+		s.redirect(w, r, "/projects/"+projectID+"/assign", s.T(r, "flash.saved"))
 		return
 	}
 	s.redirect(w, r, "/projects/"+projectID+"/assign", "登録しました（"+strconv.Itoa(created)+" 件）。")
@@ -786,7 +786,7 @@ func (s *Server) handleAssignUpdate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.redirect(w, r, "/projects/"+projectID+"/assign", "登録しました。")
+	s.redirect(w, r, "/projects/"+projectID+"/assign", s.T(r, "flash.saved"))
 }
 
 // handleAssignDelete はパスのアサインと、その実績を削除します。
@@ -799,14 +799,14 @@ func (s *Server) handleAssignDelete(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.redirect(w, r, "/projects/"+assignment.ProjectID+"/assign", "削除しました。")
+	s.redirect(w, r, "/projects/"+assignment.ProjectID+"/assign", s.T(r, "flash.deleted"))
 }
 
 // ownAssignment はパスのアサインが、同じパスの案件に属することを確認して返します。
 func (s *Server) ownAssignment(w http.ResponseWriter, r *http.Request) (store.Assignment, bool) {
 	assignment, err := s.store.GetAssignment(r.Context(), r.PathValue("aid"))
 	if errors.Is(err, store.ErrNotFound) || (err == nil && assignment.ProjectID != r.PathValue("id")) {
-		http.Error(w, "見つかりません。", http.StatusNotFound)
+		http.Error(w, s.T(r, "error.not_found"), http.StatusNotFound)
 		return store.Assignment{}, false
 	}
 	if err != nil {
@@ -911,7 +911,7 @@ func (s *Server) handleRecalc(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if _, err := s.store.GetProject(r.Context(), id); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			http.Error(w, "見つかりません。", http.StatusNotFound)
+			http.Error(w, s.T(r, "error.not_found"), http.StatusNotFound)
 			return
 		}
 		s.fail(w, r, err)
@@ -945,7 +945,7 @@ type forecastPage struct {
 func (s *Server) handleForecast(w http.ResponseWriter, r *http.Request) {
 	bundle, err := s.store.LoadBundle(r.Context(), r.PathValue("id"))
 	if errors.Is(err, store.ErrNotFound) {
-		http.Error(w, "見つかりません。", http.StatusNotFound)
+		http.Error(w, s.T(r, "error.not_found"), http.StatusNotFound)
 		return
 	}
 	if err != nil {
