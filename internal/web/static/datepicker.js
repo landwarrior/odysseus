@@ -2,6 +2,9 @@
 // ブラウザ標準の type="date" / "month" は表示がブラウザの言語に固定されるため、画面の言語（html の lang）で出すために自作しています。
 // 対象は input[data-picker="date"] と input[data-picker="month"] です。あとから足した行でも動くよう、document で受けます。
 // 月名と曜日は Intl で lang から作り、ボタンの文言は body の data-picker-* 属性から読みます。
+//
+// 表示は 3 段です。日（days）→ 月（months）→ 年（years）。見出しを押すと 1 段上へ上がり、選ぶと下へ戻ります。
+// 日付の欄は日から、年月の欄は月から始まります。
 (function () {
   "use strict";
 
@@ -10,10 +13,14 @@
   var text = {
     dialog: data.pickerDialog || "",
     monthDialog: data.pickerMonthDialog || "",
-    prevMonth: data.pickerPrevMonth || "<",
-    nextMonth: data.pickerNextMonth || ">",
-    prevYear: data.pickerPrevYear || "<<",
-    nextYear: data.pickerNextYear || ">>",
+    prevMonth: data.pickerPrevMonth || "",
+    nextMonth: data.pickerNextMonth || "",
+    prevYear: data.pickerPrevYear || "",
+    nextYear: data.pickerNextYear || "",
+    prevYears: data.pickerPrevYears || "",
+    nextYears: data.pickerNextYears || "",
+    chooseMonth: data.pickerChooseMonth || "",
+    chooseYear: data.pickerChooseYear || "",
     today: data.pickerToday || "",
     thisMonth: data.pickerThisMonth || "",
     clear: data.pickerClear || "",
@@ -32,10 +39,14 @@
   var yearFormat = formatter({ year: "numeric" });
   var monthFormat = formatter({ month: "short" });
   var weekdayFormat = formatter({ weekday: "short" });
+  var weekdayLongFormat = formatter({ weekday: "long" });
   var longDateFormat = formatter({ year: "numeric", month: "long", day: "numeric", weekday: "long" });
 
+  var YEARS_PER_PAGE = 12;
   var popup = null;
-  var state = null; // { input, kind, year, month, day }  month は 0〜11
+  // state は開いているカレンダーです。input は対象の欄、kind は date か month、view は days / months / years。
+  // year・month（0〜11）・day は、キーボードで移っている位置です。
+  var state = null;
 
   function pad(n) {
     return (n < 10 ? "0" : "") + n;
@@ -103,19 +114,16 @@
     return node;
   }
 
-  function navButton(label, symbol, onClick) {
-    var b = el("button", "picker-nav", symbol);
+  function button(className, content, label, onClick) {
+    var b = el("button", className, content);
     b.type = "button";
-    b.setAttribute("aria-label", label);
-    b.title = label;
-    b.addEventListener("click", onClick);
-    return b;
-  }
-
-  function actionButton(label, onClick) {
-    var b = el("button", "picker-action", label);
-    b.type = "button";
-    b.addEventListener("click", onClick);
+    if (label) {
+      b.setAttribute("aria-label", label);
+      b.title = label;
+    }
+    if (onClick) {
+      b.addEventListener("click", onClick);
+    }
     return b;
   }
 
@@ -131,8 +139,11 @@
     var kind = kindOf(input);
     var now = new Date();
     var current = parse(kind, input.value) || { year: now.getFullYear(), month: now.getMonth(), day: now.getDate() };
-    state = { input: input, kind: kind, year: current.year, month: current.month, day: current.day };
-    popup = el("div", "picker-popup picker-" + kind);
+    state = {
+      input: input, kind: kind, view: kind === "date" ? "days" : "months",
+      year: current.year, month: current.month, day: current.day
+    };
+    popup = el("div", "picker-popup");
     popup.id = "picker-popup";
     popup.setAttribute("role", "dialog");
     popup.setAttribute("aria-label", kind === "date" ? text.dialog : text.monthDialog);
@@ -162,59 +173,83 @@
     }
   }
 
+  function notify(input) {
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
   // choose は year・month・day を入力欄に入れ、変更を知らせて閉じます。
   function choose(year, month, day) {
     var input = state.input;
     input.value = format(state.kind, year, month, day);
     close(true);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.dispatchEvent(new Event("change", { bubbles: true }));
+    notify(input);
   }
 
   function clearValue() {
     var input = state.input;
     input.value = "";
     close(true);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.dispatchEvent(new Event("change", { bubbles: true }));
+    notify(input);
+  }
+
+  // setView は表示の段を view に替えて描き直し、位置を合わせて今の項目へフォーカスします。
+  function setView(view) {
+    state.view = view;
+    render();
+    position();
+    focusCurrent();
   }
 
   function render() {
     popup.textContent = "";
-    if (state.kind === "date") {
+    popup.className = "picker-popup picker-view-" + state.view;
+    if (state.view === "days") {
       renderDays();
-    } else {
+    } else if (state.view === "months") {
       renderMonths();
+    } else {
+      renderYears();
     }
     var footer = el("div", "picker-footer");
     var now = new Date();
     if (state.kind === "date") {
-      footer.appendChild(actionButton(text.today, function () {
+      footer.appendChild(button("picker-action", text.today, "", function () {
         choose(now.getFullYear(), now.getMonth(), now.getDate());
       }));
     } else {
-      footer.appendChild(actionButton(text.thisMonth, function () {
+      footer.appendChild(button("picker-action", text.thisMonth, "", function () {
         choose(now.getFullYear(), now.getMonth(), 1);
       }));
     }
     if (!state.input.required) {
-      footer.appendChild(actionButton(text.clear, clearValue));
+      footer.appendChild(button("picker-action", text.clear, "", clearValue));
     }
-    footer.appendChild(actionButton(text.close, function () {
+    footer.appendChild(button("picker-action", text.close, "", function () {
       close(true);
     }));
     popup.appendChild(footer);
   }
 
+  // header は前へ・見出し・次へ の行を作ります。upView があれば見出しはその段へ上がるボタンです。
+  function header(title, upView, upLabel, prevLabel, nextLabel, step) {
+    var row = el("div", "picker-header");
+    row.appendChild(button("picker-nav", "‹", prevLabel, function () { page(-step); }));
+    var t;
+    if (upView) {
+      t = button("picker-title picker-title-button", title, upLabel, function () { setView(upView); });
+      t.setAttribute("aria-label", title + " — " + upLabel);
+    } else {
+      t = el("div", "picker-title", title);
+    }
+    t.id = "picker-title";
+    row.appendChild(t);
+    row.appendChild(button("picker-nav", "›", nextLabel, function () { page(step); }));
+    popup.appendChild(row);
+  }
+
   function renderDays() {
-    var header = el("div", "picker-header");
-    header.appendChild(navButton(text.prevMonth, "‹", function () { moveMonth(-1, true); }));
-    var title = el("div", "picker-title", titleFormat.format(new Date(state.year, state.month, 1)));
-    title.id = "picker-title";
-    title.setAttribute("aria-live", "polite");
-    header.appendChild(title);
-    header.appendChild(navButton(text.nextMonth, "›", function () { moveMonth(1, true); }));
-    popup.appendChild(header);
+    header(titleFormat.format(new Date(state.year, state.month, 1)), "months", text.chooseMonth, text.prevMonth, text.nextMonth, 1);
 
     var table = el("table", "picker-grid");
     table.setAttribute("role", "grid");
@@ -223,9 +258,10 @@
     var headRow = el("tr");
     for (var w = 0; w < 7; w++) {
       // 2023-01-01 は日曜日。日曜始まりで曜日名を作る。
-      var th = el("th", w === 0 ? "picker-sun" : w === 6 ? "picker-sat" : "", weekdayFormat.format(new Date(2023, 0, 1 + w)));
+      var day = new Date(2023, 0, 1 + w);
+      var th = el("th", w === 0 ? "picker-sun" : w === 6 ? "picker-sat" : "", weekdayFormat.format(day));
       th.setAttribute("scope", "col");
-      th.setAttribute("abbr", formatter({ weekday: "long" }).format(new Date(2023, 0, 1 + w)));
+      th.setAttribute("abbr", weekdayLongFormat.format(day));
       headRow.appendChild(th);
     }
     thead.appendChild(headRow);
@@ -242,8 +278,7 @@
         var d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + r * 7 + c);
         var td = el("td");
         td.setAttribute("role", "gridcell");
-        var b = el("button", "picker-day", String(d.getDate()));
-        b.type = "button";
+        var b = button("picker-day", String(d.getDate()), "", onDayClick);
         b.tabIndex = -1;
         b.setAttribute("aria-label", longDateFormat.format(d));
         b.dataset.year = d.getFullYear();
@@ -269,7 +304,6 @@
           b.tabIndex = 0;
           b.classList.add("picker-focus");
         }
-        b.addEventListener("click", onDayClick);
         td.appendChild(b);
         row.appendChild(td);
       }
@@ -284,45 +318,33 @@
     choose(Number(b.dataset.year), Number(b.dataset.month), Number(b.dataset.day));
   }
 
-  function renderMonths() {
-    var header = el("div", "picker-header");
-    header.appendChild(navButton(text.prevYear, "‹", function () { moveYear(-1, true); }));
-    var title = el("div", "picker-title", yearFormat.format(new Date(state.year, 0, 1)));
-    title.id = "picker-title";
-    title.setAttribute("aria-live", "polite");
-    header.appendChild(title);
-    header.appendChild(navButton(text.nextYear, "›", function () { moveYear(1, true); }));
-    popup.appendChild(header);
-
-    var grid = el("div", "picker-months");
+  // cellGrid は 3 列 × 4 行のボタン表を作ります。items は { label, aria, value, today, selected, focus } です。
+  function cellGrid(items, onClick) {
+    var grid = el("div", "picker-cells");
     grid.setAttribute("role", "grid");
     grid.setAttribute("aria-labelledby", "picker-title");
-    var selected = parse("month", state.input.value);
-    var now = new Date();
-    for (var r = 0; r < 4; r++) {
-      var row = el("div", "picker-month-row");
+    for (var r = 0; r < items.length / 3; r++) {
+      var row = el("div", "picker-cell-row");
       row.setAttribute("role", "row");
       for (var c = 0; c < 3; c++) {
-        var m = r * 3 + c;
+        var item = items[r * 3 + c];
         var cell = el("div");
         cell.setAttribute("role", "gridcell");
-        var b = el("button", "picker-month", monthFormat.format(new Date(state.year, m, 1)));
-        b.type = "button";
-        b.tabIndex = m === state.month ? 0 : -1;
-        b.setAttribute("aria-label", titleFormat.format(new Date(state.year, m, 1)));
-        b.dataset.month = m;
-        if (state.year === now.getFullYear() && m === now.getMonth()) {
+        var b = button("picker-cell", item.label, "", onClick);
+        b.setAttribute("aria-label", item.aria);
+        b.tabIndex = item.focus ? 0 : -1;
+        b.dataset.value = item.value;
+        if (item.today) {
           b.classList.add("picker-today");
           b.setAttribute("aria-current", "date");
         }
-        if (selected && selected.year === state.year && selected.month === m) {
+        if (item.selected) {
           b.classList.add("picker-selected");
           cell.setAttribute("aria-selected", "true");
         }
-        if (m === state.month) {
+        if (item.focus) {
           b.classList.add("picker-focus");
         }
-        b.addEventListener("click", onMonthClick);
         cell.appendChild(b);
         row.appendChild(cell);
       }
@@ -331,8 +353,63 @@
     popup.appendChild(grid);
   }
 
+  function renderMonths() {
+    header(yearFormat.format(new Date(state.year, 0, 1)), "years", text.chooseYear, text.prevYear, text.nextYear, 12);
+    var selected = parse(state.kind, state.input.value);
+    var now = new Date();
+    var items = [];
+    for (var m = 0; m < 12; m++) {
+      var first = new Date(state.year, m, 1);
+      items.push({
+        label: monthFormat.format(first), aria: titleFormat.format(first), value: m,
+        today: state.year === now.getFullYear() && m === now.getMonth(),
+        selected: !!selected && selected.year === state.year && selected.month === m,
+        focus: m === state.month
+      });
+    }
+    cellGrid(items, onMonthClick);
+  }
+
+  // onMonthClick は、年月の欄ならその月に決め、日付の欄ならその月の日の表へ戻ります。
   function onMonthClick(event) {
-    choose(state.year, Number(event.currentTarget.dataset.month), 1);
+    var m = Number(event.currentTarget.dataset.value);
+    if (state.kind === "month") {
+      choose(state.year, m, 1);
+      return;
+    }
+    state.month = m;
+    state.day = Math.min(state.day, daysIn(state.year, m));
+    setView("days");
+  }
+
+  function yearPageStart(year) {
+    return Math.floor(year / YEARS_PER_PAGE) * YEARS_PER_PAGE;
+  }
+
+  function renderYears() {
+    var startYear = yearPageStart(state.year);
+    var range = yearFormat.format(new Date(startYear, 0, 1)) + " – " + yearFormat.format(new Date(startYear + YEARS_PER_PAGE - 1, 0, 1));
+    header(range, "", "", text.prevYears, text.nextYears, 12 * YEARS_PER_PAGE);
+    var selected = parse(state.kind, state.input.value);
+    var now = new Date();
+    var items = [];
+    for (var i = 0; i < YEARS_PER_PAGE; i++) {
+      var y = startYear + i;
+      var label = yearFormat.format(new Date(y, 0, 1));
+      items.push({
+        label: label, aria: label, value: y,
+        today: y === now.getFullYear(),
+        selected: !!selected && selected.year === y,
+        focus: y === state.year
+      });
+    }
+    cellGrid(items, onYearClick);
+  }
+
+  function onYearClick(event) {
+    state.year = Number(event.currentTarget.dataset.value);
+    state.day = Math.min(state.day, daysIn(state.year, state.month));
+    setView("months");
   }
 
   function focusCurrent() {
@@ -345,53 +422,35 @@
     }
   }
 
-  // moveDays は表示中の位置を delta 日動かします。月をまたぐと描き直します。
-  function moveDays(delta) {
-    var d = new Date(state.year, state.month, state.day + delta);
-    state.year = d.getFullYear();
-    state.month = d.getMonth();
-    state.day = d.getDate();
-    render();
-    focusCurrent();
-  }
-
-  function moveMonth(delta, keepFocusOnNav) {
+  // shiftMonths は位置を delta か月動かします。日は、その月の末日を超えないようにします。
+  function shiftMonths(delta) {
     var target = new Date(state.year, state.month + delta, 1);
     state.year = target.getFullYear();
     state.month = target.getMonth();
     state.day = Math.min(state.day, daysIn(state.year, state.month));
+  }
+
+  // page は前へ・次へのボタンです。months か月ぶん動かし、押したボタンにフォーカスを残します。
+  function page(months) {
+    shiftMonths(months);
     render();
-    if (keepFocusOnNav) {
-      var nav = popup.querySelectorAll(".picker-nav")[delta < 0 ? 0 : 1];
-      if (nav) {
-        nav.focus();
-      }
-    } else {
-      focusCurrent();
+    var nav = popup.querySelectorAll(".picker-nav")[months < 0 ? 0 : 1];
+    if (nav) {
+      nav.focus();
     }
   }
 
-  function moveYear(delta, keepFocusOnNav) {
-    if (state.kind === "date") {
-      moveMonth(delta * 12, keepFocusOnNav);
-      return;
+  // move はキーボードで位置を動かします。days は日数、months は月数です。
+  function move(days, months) {
+    if (months) {
+      shiftMonths(months);
     }
-    state.year += delta;
-    render();
-    if (keepFocusOnNav) {
-      var nav = popup.querySelectorAll(".picker-nav")[delta < 0 ? 0 : 1];
-      if (nav) {
-        nav.focus();
-      }
-    } else {
-      focusCurrent();
+    if (days) {
+      var d = new Date(state.year, state.month, state.day + days);
+      state.year = d.getFullYear();
+      state.month = d.getMonth();
+      state.day = d.getDate();
     }
-  }
-
-  function moveMonthCell(delta) {
-    var m = state.month + delta;
-    state.year += Math.floor(m / 12);
-    state.month = ((m % 12) + 12) % 12;
     render();
     focusCurrent();
   }
@@ -402,38 +461,35 @@
       close(true);
       return;
     }
-    var onCell = event.target.classList &&
-      (event.target.classList.contains("picker-day") || event.target.classList.contains("picker-month"));
-    if (!onCell) {
+    var cl = event.target.classList;
+    if (!cl || !(cl.contains("picker-day") || cl.contains("picker-cell"))) {
       return;
     }
-    var handled = true;
-    if (state.kind === "date") {
-      switch (event.key) {
-        case "ArrowLeft": moveDays(-1); break;
-        case "ArrowRight": moveDays(1); break;
-        case "ArrowUp": moveDays(-7); break;
-        case "ArrowDown": moveDays(7); break;
-        case "Home": moveDays(-new Date(state.year, state.month, state.day).getDay()); break;
-        case "End": moveDays(6 - new Date(state.year, state.month, state.day).getDay()); break;
-        case "PageUp": event.shiftKey ? moveYear(-1, false) : moveMonth(-1, false); break;
-        case "PageDown": event.shiftKey ? moveYear(1, false) : moveMonth(1, false); break;
-        default: handled = false;
-      }
+    var weekday = new Date(state.year, state.month, state.day).getDay();
+    var keys;
+    if (state.view === "days") {
+      keys = {
+        ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [-7, 0], ArrowDown: [7, 0],
+        Home: [-weekday, 0], End: [6 - weekday, 0],
+        PageUp: [0, event.shiftKey ? -12 : -1], PageDown: [0, event.shiftKey ? 12 : 1]
+      };
+    } else if (state.view === "months") {
+      keys = {
+        ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [0, -3], ArrowDown: [0, 3],
+        PageUp: [0, -12], PageDown: [0, 12]
+      };
     } else {
-      switch (event.key) {
-        case "ArrowLeft": moveMonthCell(-1); break;
-        case "ArrowRight": moveMonthCell(1); break;
-        case "ArrowUp": moveMonthCell(-3); break;
-        case "ArrowDown": moveMonthCell(3); break;
-        case "PageUp": moveYear(-1, false); break;
-        case "PageDown": moveYear(1, false); break;
-        default: handled = false;
-      }
+      keys = {
+        ArrowLeft: [0, -12], ArrowRight: [0, 12], ArrowUp: [0, -36], ArrowDown: [0, 36],
+        PageUp: [0, -12 * YEARS_PER_PAGE], PageDown: [0, 12 * YEARS_PER_PAGE]
+      };
     }
-    if (handled) {
-      event.preventDefault();
+    var step = keys[event.key];
+    if (!step) {
+      return;
     }
+    event.preventDefault();
+    move(step[0], step[1]);
   }
 
   // position は入力欄の下に出し、画面からはみ出すなら上や内側へずらします。
@@ -444,9 +500,8 @@
     var rect = state.input.getBoundingClientRect();
     var width = popup.offsetWidth;
     var height = popup.offsetHeight;
-    var left = rect.left;
     var maxLeft = document.documentElement.clientWidth - width - 8;
-    left = Math.max(8, Math.min(left, maxLeft));
+    var left = Math.max(8, Math.min(rect.left, maxLeft));
     var top = rect.bottom + 4;
     if (top + height > window.innerHeight - 8 && rect.top - height - 4 >= 8) {
       top = rect.top - height - 4;
@@ -462,7 +517,7 @@
     }
   });
 
-  // 入力欄で ↓（または Alt+↓）を押すとカレンダーへ移ります。Esc で閉じます。
+  // 入力欄で ↓ を押すとカレンダーへ移ります。Esc で閉じます。
   document.addEventListener("keydown", function (event) {
     if (!isPickerInput(event.target)) {
       return;
@@ -480,10 +535,7 @@
     if (isPickerInput(event.target)) {
       prepare(event.target);
     }
-    if (!popup) {
-      return;
-    }
-    if (event.target !== state.input && !popup.contains(event.target)) {
+    if (popup && event.target !== state.input && !popup.contains(event.target)) {
       close(false);
     }
   });
