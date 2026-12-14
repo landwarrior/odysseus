@@ -9,7 +9,7 @@
     <h2>{{t "holidays.add"}}</h2>
     <form method="post" action="/holidays" class="process-add holiday-add">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
-      <label class="field holiday-date"><input type="date" name="date" required><span class="field-label">{{t "common.date"}}</span></label>
+      <label class="field holiday-date"><input type="text" data-picker="date" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" maxlength="10" name="date" required><span class="field-label">{{t "common.date"}}</span></label>
       <label class="field process-name"><input name="name" placeholder=" " autocomplete="off"><span class="field-label">{{t "holidays.name_optional"}}</span></label>
       <button type="submit" class="primary">{{t "common.add"}}</button>
     </form>

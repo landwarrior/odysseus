@@ -26,9 +26,9 @@
         <div class="range-control">
           <span class="range-label">{{t "schedule.range"}}</span>
           <div class="range-fields">
-            <input type="month" name="from" value="{{.From}}" required aria-label="{{t "schedule.range_from"}}">
+            <input type="text" data-picker="month" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM" maxlength="7" name="from" value="{{.From}}" required aria-label="{{t "schedule.range_from"}}">
             <span class="range-sep">{{t "common.range_sep"}}</span>
-            <input type="month" name="to" value="{{.To}}" required aria-label="{{t "schedule.range_to"}}">
+            <input type="text" data-picker="month" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM" maxlength="7" name="to" value="{{.To}}" required aria-label="{{t "schedule.range_to"}}">
           </div>
         </div>
         <button type="submit">{{t "schedule.show"}}</button>
@@ -350,8 +350,8 @@
         </select>
         <span class="field-label">{{t "people.state"}}</span>
       </label>
-      <label class="field meta-date"><input type="date" name="start_date" value="{{.Project.StartDate}}"><span class="field-label">{{t "common.start_date"}}</span></label>
-      <label class="field meta-date"><input type="date" name="end_date" value="{{.Project.EndDate}}"><span class="field-label">{{t "common.end_date"}}</span></label>
+      <label class="field meta-date"><input type="text" data-picker="date" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" maxlength="10" name="start_date" value="{{.Project.StartDate}}"><span class="field-label">{{t "common.start_date"}}</span></label>
+      <label class="field meta-date"><input type="text" data-picker="date" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" maxlength="10" name="end_date" value="{{.Project.EndDate}}"><span class="field-label">{{t "common.end_date"}}</span></label>
     </div>
     {{if .CanEditManagers}}
     <fieldset class="project-managers">
@@ -393,8 +393,8 @@
           </label>
         </div>
         <div class="line-dates">
-          <label class="field"><input type="date" name="line_start" value="{{$line.Start}}"><span class="field-label">{{t "common.start"}}</span></label>
-          <label class="field"><input type="date" name="line_end" value="{{$line.End}}"><span class="field-label">{{t "common.end"}}</span></label>
+          <label class="field"><input type="text" data-picker="date" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" maxlength="10" name="line_start" value="{{$line.Start}}"><span class="field-label">{{t "common.start"}}</span></label>
+          <label class="field"><input type="text" data-picker="date" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" maxlength="10" name="line_end" value="{{$line.End}}"><span class="field-label">{{t "common.end"}}</span></label>
         </div>
         <div class="line-amounts">
           <div class="field field-display line-days-field">
@@ -448,8 +448,8 @@
         </label>
       </div>
       <div class="line-dates">
-        <label class="field"><input type="date" name="line_start"><span class="field-label">{{t "common.start"}}</span></label>
-        <label class="field"><input type="date" name="line_end"><span class="field-label">{{t "common.end"}}</span></label>
+        <label class="field"><input type="text" data-picker="date" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" maxlength="10" name="line_start"><span class="field-label">{{t "common.start"}}</span></label>
+        <label class="field"><input type="text" data-picker="date" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" maxlength="10" name="line_end"><span class="field-label">{{t "common.end"}}</span></label>
       </div>
       <div class="line-amounts">
         <div class="field field-display line-days-field">

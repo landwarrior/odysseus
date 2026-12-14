@@ -21,7 +21,7 @@ func validStatus(status string) bool {
 	return status == "planning" || status == "active" || status == "closed"
 }
 
-// normalizeDate は raw を YYYY-MM-DD に整えます。スラッシュ区切りも受けます。
+// normalizeDate は raw を YYYY-MM-DD に整えます。スラッシュやドット区切り、月日の 0 埋めなし（2026/4/1）も受けます。
 // required が真で raw が空なら、loc の言語のエラーメッセージを返します。正常時のメッセージは空です。
 func normalizeDate(loc *i18n.Locale, raw string, required bool) (string, string) {
 	s := strings.TrimSpace(raw)
@@ -31,8 +31,8 @@ func normalizeDate(loc *i18n.Locale, raw string, required bool) (string, string)
 		}
 		return "", ""
 	}
-	s = strings.ReplaceAll(s, "/", "-")
-	t, err := time.Parse("2006-01-02", s)
+	s = strings.NewReplacer("/", "-", ".", "-").Replace(s)
+	t, err := time.Parse("2006-1-2", s)
 	if err != nil {
 		return "", loc.T("validate.date_format")
 	}

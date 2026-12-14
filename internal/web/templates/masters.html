@@ -108,7 +108,7 @@
         </select>
         <span class="field-label">{{t "people.role"}}</span>
       </label>
-      <label class="field rate-date"><input type="date" name="from_date" required><span class="field-label">{{t "rates.from_date"}}</span></label>
+      <label class="field rate-date"><input type="text" data-picker="date" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" maxlength="10" name="from_date" required><span class="field-label">{{t "rates.from_date"}}</span></label>
       <label class="field rate-hourly"><input class="yen-input" name="hourly_yen" inputmode="numeric" placeholder=" "><span class="field-label">{{t "rates.hourly"}}</span></label>
       <label class="field rate-monthly"><input class="yen-input" name="monthly_yen" inputmode="numeric" placeholder=" "><span class="field-label">{{t "rates.monthly"}}</span></label>
       <div class="rate-actions">

@@ -11,7 +11,7 @@
       <div class="time-date-group">
         <a class="button secondary time-date-nav" href="/time?date={{.PrevDate}}{{if .PersonID}}&amp;person={{.PersonID}}{{end}}">{{t "time.prev_day"}}</a>
         <label class="field time-date-field">
-          <input type="date" name="date" value="{{.Date}}" required data-autosubmit>
+          <input type="text" data-picker="date" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" maxlength="10" name="date" value="{{.Date}}" required data-autosubmit>
           <span class="field-label">{{t "common.date"}}</span>
         </label>
         <a class="button secondary time-date-nav" href="/time?date={{.NextDate}}{{if .PersonID}}&amp;person={{.PersonID}}{{end}}">{{t "time.next_day"}}</a>

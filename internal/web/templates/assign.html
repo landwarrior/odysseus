@@ -32,8 +32,8 @@
           </select>
           <span class="field-label">{{t "assign.rate"}}</span>
         </label>
-        <label class="field"><input type="date" name="start_date" value="{{.DefaultStart}}" required><span class="field-label">{{t "common.start"}}</span></label>
-        <label class="field"><input type="date" name="end_date" value="{{.DefaultEnd}}" required><span class="field-label">{{t "common.end"}}</span></label>
+        <label class="field"><input type="text" data-picker="date" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" maxlength="10" name="start_date" value="{{.DefaultStart}}" required><span class="field-label">{{t "common.start"}}</span></label>
+        <label class="field"><input type="text" data-picker="date" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" maxlength="10" name="end_date" value="{{.DefaultEnd}}" required><span class="field-label">{{t "common.end"}}</span></label>
       </div>
       <h3>{{t "assign.processes"}}</h3>
       <p class="note">{{t "assign.processes_note"}}</p>
@@ -88,8 +88,8 @@
             </select>
             <span class="field-label">{{t "assign.rate"}}</span>
           </label>
-          <label class="field"><input type="date" name="start_date" value="{{.Assignment.StartDate}}" required><span class="field-label">{{t "common.start"}}</span></label>
-          <label class="field"><input type="date" name="end_date" value="{{.Assignment.EndDate}}" required><span class="field-label">{{t "common.end"}}</span></label>
+          <label class="field"><input type="text" data-picker="date" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" maxlength="10" name="start_date" value="{{.Assignment.StartDate}}" required><span class="field-label">{{t "common.start"}}</span></label>
+          <label class="field"><input type="text" data-picker="date" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" maxlength="10" name="end_date" value="{{.Assignment.EndDate}}" required><span class="field-label">{{t "common.end"}}</span></label>
           <div class="field field-display">
             {{if eq .Assignment.RateKind "monthly"}}
             <span class="field-value">{{t "assign.allocated_in_forecast"}}</span>
