@@ -413,7 +413,7 @@ func (s *Server) current(r *http.Request) (*store.Person, session, bool) {
 }
 
 // sessionTTL はログインクッキーの有効期間です。画面を操作するたびに、そこから数え直します。
-const sessionTTL = 12 * time.Hour
+const sessionTTL = 24 * time.Hour
 
 // writeSession は personID のログインを w のクッキーに書きます。version は人材のログイン世代です。
 // csrf が空なら新しい照合トークンを作ります。有効期限は sessionTTL です。
