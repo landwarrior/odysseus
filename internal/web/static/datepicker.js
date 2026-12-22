@@ -49,7 +49,7 @@
   // year・month（0〜11）・day は、キーボードで移っている位置です。
   var state = null;
   // holidays は祝日・休業日です。キーは YYYY-MM-DD、値は名前。画面を読み込んだあと最初に開いたときに 1 度だけ取ります。
-  // 取れるまでは null で、その間は祝日なしで描き、届いたら描き直します。
+  // 取れるまでは null で、その間は祝日なしで描きます。届いたら、出ている日のボタンに印を足します。
   var holidays = null;
   var holidaysLoading = false;
 
@@ -75,17 +75,36 @@
         });
         holidays = map;
         holidaysLoading = false;
-        if (popup && state.view === "days") {
-          var hadFocus = popup.contains(document.activeElement);
-          render();
-          if (hadFocus) {
-            focusCurrent();
-          }
+        // 表は作り直さない。作り直すと、押している最中のボタンが消えてクリックが効かず、
+        // 月送りや下のボタンにあるフォーカスも外れるため、今あるボタンに印を足すだけにする。
+        if (popup) {
+          popup.querySelectorAll(".picker-day").forEach(markHoliday);
         }
       })
       .catch(function () {
         holidaysLoading = false;
       });
+  }
+
+  // markHoliday は日のボタン b が祝日・休業日なら、赤くする印と名前を付けます。名前は登録データなので訳しません。
+  // 日付は b の data-year・data-month（0〜11）・data-day から読みます。
+  function markHoliday(b) {
+    if (!holidays) {
+      return;
+    }
+    var year = Number(b.dataset.year);
+    var month = Number(b.dataset.month);
+    var day = Number(b.dataset.day);
+    var key = format("date", year, month, day);
+    if (!Object.prototype.hasOwnProperty.call(holidays, key)) {
+      return;
+    }
+    b.classList.add("picker-holiday");
+    var name = holidays[key];
+    if (name) {
+      b.setAttribute("aria-label", longDateFormat.format(new Date(year, month, day)) + " " + name);
+      b.title = name;
+    }
   }
 
   function pad(n) {
@@ -348,16 +367,7 @@
         } else if (c === 6) {
           b.classList.add("picker-sat");
         }
-        var holidayKey = format("date", d.getFullYear(), d.getMonth(), d.getDate());
-        if (holidays && Object.prototype.hasOwnProperty.call(holidays, holidayKey)) {
-          // 名前は登録データなので訳さずに読み上げと吹き出しへ出す。
-          var holidayName = holidays[holidayKey];
-          b.classList.add("picker-holiday");
-          if (holidayName) {
-            b.setAttribute("aria-label", longDateFormat.format(d) + " " + holidayName);
-            b.title = holidayName;
-          }
-        }
+        markHoliday(b);
         if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()) {
           b.classList.add("picker-today");
           b.setAttribute("aria-current", "date");
