@@ -196,6 +196,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /processes/{id}/delete", s.requireAdmin(s.handleProcessDelete))
 
 	mux.HandleFunc("GET /holidays", s.requireAdmin(s.handleHolidays))
+	mux.HandleFunc("GET /holidays.json", s.requireLogin(s.handleHolidaysJSON))
 	mux.HandleFunc("POST /holidays", s.requireAdmin(s.handleHolidayCreate))
 	mux.HandleFunc("POST /holidays/{date}", s.requireAdmin(s.handleHolidayUpdate))
 	mux.HandleFunc("POST /holidays/{date}/delete", s.requireAdmin(s.handleHolidayDelete))

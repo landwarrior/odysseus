@@ -5,6 +5,7 @@
 //
 // 表示は 3 段です。日（days）→ 月（months）→ 年（years）。見出しを押すと 1 段上へ上がり、選ぶと下へ戻ります。
 // 日付の欄は日から、年月の欄は月から始まります。
+// 日の表では、日曜と登録済みの祝日・休業日（/holidays.json）を赤、土曜を青で出します。
 (function () {
   "use strict";
 
@@ -47,6 +48,45 @@
   // state は開いているカレンダーです。input は対象の欄、kind は date か month、view は days / months / years。
   // year・month（0〜11）・day は、キーボードで移っている位置です。
   var state = null;
+  // holidays は祝日・休業日です。キーは YYYY-MM-DD、値は名前。画面を読み込んだあと最初に開いたときに 1 度だけ取ります。
+  // 取れるまでは null で、その間は祝日なしで描き、届いたら描き直します。
+  var holidays = null;
+  var holidaysLoading = false;
+
+  // loadHolidays は /holidays.json から祝日・休業日を取ります。取れなかったときは null のまま残し、次に開いたときにもう一度取ります。
+  // ログインが切れていると、ログイン画面の HTML が返るので、JSON でなければ使いません。
+  function loadHolidays() {
+    if (holidays || holidaysLoading || !window.fetch) {
+      return;
+    }
+    holidaysLoading = true;
+    fetch("/holidays.json", { credentials: "same-origin", headers: { Accept: "application/json" } })
+      .then(function (res) {
+        var type = res.headers.get("Content-Type") || "";
+        if (!res.ok || type.indexOf("application/json") < 0) {
+          throw new Error("holidays: unexpected response");
+        }
+        return res.json();
+      })
+      .then(function (list) {
+        var map = {};
+        (list || []).forEach(function (h) {
+          map[h.date] = h.name || "";
+        });
+        holidays = map;
+        holidaysLoading = false;
+        if (popup && state.view === "days") {
+          var hadFocus = popup.contains(document.activeElement);
+          render();
+          if (hadFocus) {
+            focusCurrent();
+          }
+        }
+      })
+      .catch(function () {
+        holidaysLoading = false;
+      });
+  }
 
   function pad(n) {
     return (n < 10 ? "0" : "") + n;
@@ -163,6 +203,9 @@
     position();
     if (focusGrid) {
       focusCurrent();
+    }
+    if (kind === "date") {
+      loadHolidays();
     }
   }
 
@@ -304,6 +347,16 @@
           b.classList.add("picker-sun");
         } else if (c === 6) {
           b.classList.add("picker-sat");
+        }
+        var holidayKey = format("date", d.getFullYear(), d.getMonth(), d.getDate());
+        if (holidays && Object.prototype.hasOwnProperty.call(holidays, holidayKey)) {
+          // 名前は登録データなので訳さずに読み上げと吹き出しへ出す。
+          var holidayName = holidays[holidayKey];
+          b.classList.add("picker-holiday");
+          if (holidayName) {
+            b.setAttribute("aria-label", longDateFormat.format(d) + " " + holidayName);
+            b.title = holidayName;
+          }
         }
         if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()) {
           b.classList.add("picker-today");
