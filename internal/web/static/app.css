@@ -2156,6 +2156,8 @@ input[data-picker]::placeholder {
 }
 .picker-popup .picker-sun { color: var(--danger); }
 .picker-popup .picker-sat { color: var(--accent); }
+/* 祝日・休業日は日曜と同じ赤。土曜と重なったら赤を優先するので、sat より後に置く */
+.picker-popup .picker-holiday { color: var(--danger); }
 .picker-popup .picker-outside { opacity: 0.45; }
 .picker-popup .picker-today { border-color: var(--line); font-weight: 700; }
 .picker-popup .picker-selected,
