@@ -994,7 +994,7 @@ func (s *Server) handleForecast(w http.ResponseWriter, r *http.Request) {
 	}
 	page.CostChart, page.EffortChart = s.processCharts(r, page.Report)
 	page.TaskGroups = groupTasks(page.Report.Tasks)
-	page.Trend = s.newLineChart(r, report.MonthlyActual(bundle, peers, now), page.Report.PlannedCostYen)
+	page.Trend = s.newLineChart(r, report.MonthlyActual(bundle, peers, now), orderYen(page.Report.OrderAmount))
 	s.render(w, http.StatusOK, "forecast", page)
 }
 

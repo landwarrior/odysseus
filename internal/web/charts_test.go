@@ -94,6 +94,23 @@ func TestHomeMetersCompareCostWithOrder(t *testing.T) {
 	}
 }
 
+// TestLineChartOrderLine は、推移グラフの横線が受注金額の位置に出て、未設定なら出ないことを確かめます。
+func TestLineChartOrderLine(t *testing.T) {
+	srv, _ := newSessionTestApp(t)
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	points := []report.MonthPoint{{Month: "2026-04", ActualCostYen: 300000, ActualKnown: true}}
+	line := srv.newLineChart(r, points, 1000000)
+	if !line.HasOrder || line.OrderLabel != "受注金額 ¥1,000,000" {
+		t.Fatalf("order line = %+v", line)
+	}
+	if top := line.YTicks[len(line.YTicks)-1]; line.OrderY != top.Y {
+		t.Fatalf("order line y %v, top tick %+v", line.OrderY, top)
+	}
+	if line := srv.newLineChart(r, points, 0); line.HasOrder {
+		t.Fatalf("order line without order = %+v", line)
+	}
+}
+
 // TestChartTicksStayConsistent は、目盛りの文字と位置が合い、同じ値の目盛りが重ならないことを確かめます。
 func TestChartTicksStayConsistent(t *testing.T) {
 	c := newBarChart("t", []barSeries{{Label: "a", Class: "series-1"}}, []string{"x"}, []string{""}, [][]int64{{21}},

@@ -864,7 +864,7 @@ section.danger { border-color: var(--danger-line); }
 .swatch.series-1, .line-key.series-1 { background: var(--series-1); }
 .swatch.series-2 { background: var(--series-2); }
 .swatch.series-3 { background: var(--series-3); }
-.line-key.plan { background: var(--muted); }
+.line-key.order { background: var(--muted); }
 .chart svg { display: block; overflow: visible; }
 .chart text { fill: var(--ink); font-size: 13px; }
 .chart text.tick { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -904,8 +904,8 @@ section.danger { border-color: var(--danger-line); }
   stroke-linejoin: round;
   stroke-linecap: round;
 }
-.line-chart .plan { stroke: var(--muted); stroke-width: 1.5; }
-.line-chart text.plan-label { fill: var(--muted); font-size: 12px; }
+.line-chart .order { stroke: var(--muted); stroke-width: 1.5; }
+.line-chart text.order-label { fill: var(--muted); font-size: 12px; }
 .line-chart text.end-label { font-weight: 600; }
 .line-chart .point .dot { stroke: var(--paper); stroke-width: 2; }
 .line-chart .point:focus { outline: none; }
