@@ -772,12 +772,16 @@ section.danger { border-color: var(--danger-line); }
 }
 /* 工程名や役割名のような文字の値は折り返す */
 .card-figures .text dd { white-space: normal; }
+/* 工程名は並ぶと長いので、横いっぱいを使う */
+.card-figures .wide { grid-column: 1 / -1; }
 /* カードの中は2列を基本にし、工程とタスクは3列（見積・実績・差分 / 予算・予定原価・実績原価）にそろえる */
 .card-figures { grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); }
 .card-figures.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .card-figures.cols-3 dt { font-size: 0.75rem; }
 /* 名前が折り返して行の高さが変わっても、同じ行の値は下端でそろえる */
 .card-figures > div { display: flex; flex-direction: column; justify-content: space-between; gap: 0.1rem; }
+/* 文字の値は下へ寄せず、名前のすぐ下に置く */
+.card-figures > div.text { justify-content: flex-start; }
 /* 3列は幅が狭いので、「※」などの印は値の直後に小さく付ける */
 .value-mark { margin-left: 0.15em; font-size: 0.75em; }
 

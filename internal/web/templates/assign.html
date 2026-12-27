@@ -211,7 +211,7 @@
         <span class="data-card-sub">{{t "common.range" "from" (day .StartDate) "to" (day .EndDate)}}</span>
       </div>
       <dl class="card-figures">
-        <div class="text"><dt>{{t "schedule.col_process"}}</dt><dd>{{if .ProcessNames}}{{join .ProcessNames}}{{else}}{{.ProcessName}}{{end}}</dd></div>
+        <div class="text wide"><dt>{{t "schedule.col_process"}}</dt><dd>{{if .ProcessNames}}{{join .ProcessNames}}{{else}}{{.ProcessName}}{{end}}</dd></div>
         <div class="text"><dt>{{t "people.role"}}</dt><dd>{{if .RoleNames}}{{join .RoleNames}}{{else}}{{.RoleName}}{{end}}</dd></div>
         <div class="text"><dt>{{t "assign.rate"}}</dt><dd>{{rateKind .RateKind}}</dd></div>
         <div><dt>{{t "forecast.actual_hours"}}</dt><dd>{{hours .ActualMinutes}}</dd></div>
