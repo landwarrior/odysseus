@@ -48,7 +48,8 @@ func (s *Server) newMeter(r *http.Request, label string, value, limit int64) met
 // homeMeters はホームのカードに出す、原価と工数の2本です。
 func (s *Server) homeMeters(r *http.Request, rep report.Report) []meterView {
 	return []meterView{
-		s.newMeter(r, s.T(r, "chart.cost_vs_budget"), rep.ActualCostYen, rep.BudgetYen),
+		// 予算（工程予算の合計）は準委任を含まないので、準委任を含む実績原価とは予定原価で比べます。
+		s.newMeter(r, s.T(r, "chart.cost_vs_plan"), rep.ActualCostYen, rep.PlannedCostYen),
 		s.newMeter(r, s.T(r, "chart.effort_vs_plan"), rep.ActualMinutes, rep.PlannedMinutes),
 	}
 }
@@ -210,9 +211,9 @@ type lineChart struct {
 	YTicks       []yTick
 	Path         string
 	PlotH        int
-	HasBudget    bool
-	BudgetY      float64
-	BudgetLabel  string
+	HasPlan      bool
+	PlanY        float64
+	PlanLabel    string
 	Last         linePoint
 	Unknown      bool
 }
@@ -228,13 +229,14 @@ const (
 	sparseXLabels = 3
 )
 
-// newLineChart は points（月末ごとの累計）と予算 budgetYen から折れ線グラフを組み立てます。
-func (s *Server) newLineChart(r *http.Request, points []report.MonthPoint, budgetYen int64) lineChart {
+// newLineChart は points（月末ごとの累計）と予定原価 plannedYen から折れ線グラフを組み立てます。
+// 横線を予算でなく予定原価にするのは、累計が準委任を含み、予算（工程予算の合計）は含まないためです。
+func (s *Server) newLineChart(r *http.Request, points []report.MonthPoint, plannedYen int64) lineChart {
 	c := lineChart{Title: s.T(r, "chart.monthly_cost"), PlotH: linePlotH}
 	if len(points) == 0 {
 		return c
 	}
-	var top int64 = budgetYen
+	var top int64 = plannedYen
 	for _, p := range points {
 		top = max(top, p.ActualCostYen)
 		c.Unknown = c.Unknown || !p.ActualKnown
@@ -263,10 +265,10 @@ func (s *Server) newLineChart(r *http.Request, points []report.MonthPoint, budge
 	c.Labels = monthLabels(c.Points, maxXLabels)
 	c.SparseLabels = monthLabels(c.Points, sparseXLabels)
 	c.Last = c.Points[len(c.Points)-1]
-	if budgetYen > 0 {
-		c.HasBudget = true
-		c.BudgetY = yOf(budgetYen)
-		c.BudgetLabel = s.T(r, "chart.budget_line", "yen", calc.FormatYen(budgetYen))
+	if plannedYen > 0 {
+		c.HasPlan = true
+		c.PlanY = yOf(plannedYen)
+		c.PlanLabel = s.T(r, "chart.plan_line", "yen", calc.FormatYen(plannedYen))
 	}
 	for i := 0; i <= 4; i++ {
 		v := scale * int64(i) / 4

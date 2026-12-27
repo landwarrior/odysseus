@@ -75,3 +75,15 @@ func TestGroupTasks(t *testing.T) {
 		t.Fatal("no tasks should give no groups")
 	}
 }
+
+// TestHomeMetersCompareCostWithPlan は、原価の横棒が予算ではなく予定原価と比べることを確かめます。
+// 予算（工程予算の合計）は準委任を含まず、実績原価は含むため、予算と比べると準委任のある案件で過大になります。
+func TestHomeMetersCompareCostWithPlan(t *testing.T) {
+	srv, _ := newSessionTestApp(t)
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	rep := report.Report{BudgetYen: 500, PlannedCostYen: 2000, ActualCostYen: 1000, PlannedMinutes: 480, ActualMinutes: 240}
+	cost := srv.homeMeters(r, rep)[0]
+	if cost.Over || cost.Value != "50%" || cost.Label != "原価（予定比）" {
+		t.Fatalf("cost meter = %+v", cost)
+	}
+}
