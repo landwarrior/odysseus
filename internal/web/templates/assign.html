@@ -145,8 +145,15 @@
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <button type="submit" class="primary">{{t "forecast.recalc"}}</button>
   </form>
+  {{template "line_chart" .Trend}}
   <h2>{{t "schedule.col_process"}}</h2>
   <p class="note">{{t "forecast.process_note"}}</p>
+  {{if .Report.Processes}}
+  <div class="chart-pair">
+    {{template "bar_chart" .CostChart}}
+    {{template "bar_chart" .EffortChart}}
+  </div>
+  {{end}}
   <div class="table-wrap">
     <table>
       <thead>

@@ -1,0 +1,79 @@
+{{/* 工程ごとの横棒グラフ。値は barChart（charts.go）で、幅は % の属性で渡す。 */}}
+{{define "bar_chart"}}
+<figure class="chart">
+  <figcaption class="chart-title">{{.Title}}</figcaption>
+  <ul class="chart-legend">
+    {{range .Series}}<li><span class="swatch {{.Class}}"></span>{{.Label}}</li>{{end}}
+  </ul>
+  <svg class="bar-chart" width="100%" height="{{.Height}}" role="img" aria-label="{{.Title}}">
+    {{range .Ticks}}<line class="grid" x1="{{pct .Pct}}" x2="{{pct .Pct}}" y1="0" y2="{{$.PlotH}}"></line>{{end}}
+    {{range .Rows}}
+    <text class="row-name" x="0" y="{{.NameY}}">{{.Name}}{{if .Flag}}<tspan class="flag" dx="8">{{.Flag}}</tspan>{{end}}</text>
+    {{range .Bars}}
+    <g class="bar {{.Class}}">
+      <title>{{.Title}}</title>
+      <rect x="0" y="{{.Y}}" width="{{pct .Pct}}" height="10" rx="4"></rect>
+      {{if gt .Pct 0.0}}<rect x="0" y="{{.Y}}" width="4" height="10"></rect>{{end}}
+    </g>
+    {{end}}
+    {{end}}
+    {{range .Ticks}}<text class="tick" x="{{pct .Pct}}" y="{{$.AxisY}}" text-anchor="{{.Anchor}}">{{.Label}}</text>{{end}}
+  </svg>
+</figure>
+{{end}}
+
+{{/* 実績原価の累計の推移。折れ線は横 0〜1000 の viewBox に描き、点と文字は % の属性で重ねる。 */}}
+{{define "line_chart"}}
+<figure class="chart trend-chart">
+  <figcaption class="chart-title">{{.Title}}</figcaption>
+  {{if .Points}}
+  <ul class="chart-legend">
+    <li><span class="line-key series-1"></span>{{t "chart.actual_line"}}</li>
+    {{if .HasBudget}}<li><span class="line-key budget"></span>{{t "chart.budget"}}</li>{{end}}
+  </ul>
+  <div class="line-chart">
+    <svg class="y-axis" width="100%" height="{{.PlotH}}" aria-hidden="true">
+      {{range .YTicks}}<text class="tick" x="100%" dx="-8" y="{{num .Y}}" dy="4" text-anchor="end">{{.Label}}</text>{{end}}
+    </svg>
+    <svg class="plot" width="100%" height="{{.PlotH}}" role="img" aria-label="{{.Title}}">
+      <svg width="100%" height="{{.PlotH}}" viewBox="0 0 1000 {{.PlotH}}" preserveAspectRatio="none">
+        {{range .YTicks}}<line class="grid" x1="0" x2="1000" y1="{{num .Y}}" y2="{{num .Y}}" vector-effect="non-scaling-stroke"></line>{{end}}
+        {{if .HasBudget}}<line class="budget" x1="0" x2="1000" y1="{{num .BudgetY}}" y2="{{num .BudgetY}}" vector-effect="non-scaling-stroke"></line>{{end}}
+        <path class="trend series-1" d="{{.Path}}" vector-effect="non-scaling-stroke"></path>
+      </svg>
+      {{if .HasBudget}}<text class="budget-label" x="0" dx="4" y="{{num .BudgetY}}" dy="-6">{{.BudgetLabel}}</text>{{end}}
+      {{range .Points}}
+      <g class="point series-1">
+        <title>{{.Title}}</title>
+        <circle class="hit" cx="{{pct .XPct}}" cy="{{num .Y}}" r="12"></circle>
+        <circle class="dot" cx="{{pct .XPct}}" cy="{{num .Y}}" r="4"></circle>
+      </g>
+      {{end}}
+      <text class="end-label" x="{{pct .Last.XPct}}" y="{{num .Last.Y}}" dy="-12" text-anchor="end">{{.Last.Value}}</text>
+    </svg>
+    <span class="dense"></span>
+    <svg class="x-axis dense" width="100%" height="20" aria-hidden="true">
+      {{range .Labels}}<text class="tick" x="{{pct .Pct}}" y="14" text-anchor="{{.Anchor}}">{{.Label}}</text>{{end}}
+    </svg>
+    <span class="sparse"></span>
+    <svg class="x-axis sparse" width="100%" height="20" aria-hidden="true">
+      {{range .SparseLabels}}<text class="tick" x="{{pct .Pct}}" y="14" text-anchor="{{.Anchor}}">{{.Label}}</text>{{end}}
+    </svg>
+  </div>
+  {{if .Unknown}}<p class="note">{{t "chart.trend_unknown"}}</p>{{end}}
+  <details class="chart-table">
+    <summary>{{t "chart.monthly_values"}}</summary>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>{{t "chart.month"}}</th><th>{{t "chart.actual_line"}}</th></tr></thead>
+        <tbody>
+          {{range .Points}}<tr><td>{{.Month}}</td><td class="num">{{.Value}}</td></tr>{{end}}
+        </tbody>
+      </table>
+    </div>
+  </details>
+  {{else}}
+  <p class="note">{{t "chart.no_trend"}}</p>
+  {{end}}
+</figure>
+{{end}}

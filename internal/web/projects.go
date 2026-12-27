@@ -934,11 +934,15 @@ func (s *Server) handleRecalc(w http.ResponseWriter, r *http.Request) {
 }
 
 // forecastPage は1案件の予実画面です。
+// CostChart と EffortChart は工程ごとの横棒、Trend は実績原価の累計の推移です。
 type forecastPage struct {
 	base
-	Project   store.Project
-	CanManage bool
-	Report    report.Report
+	Project     store.Project
+	CanManage   bool
+	Report      report.Report
+	CostChart   barChart
+	EffortChart barChart
+	Trend       lineChart
 }
 
 // handleForecast はパスの案件の予実を計算して出します。
@@ -957,12 +961,15 @@ func (s *Server) handleForecast(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	now := time.Now()
 	page := forecastPage{
 		base:      s.page(w, r, "forecast.title"),
 		Project:   bundle.Project,
 		CanManage: true,
-		Report:    report.BuildWithContext(bundle, peers, time.Time{}),
+		Report:    report.BuildWithContext(bundle, peers, now),
 	}
+	page.CostChart, page.EffortChart = s.processCharts(r, page.Report)
+	page.Trend = s.newLineChart(r, report.MonthlyActual(bundle, peers, now), page.Report.BudgetYen)
 	s.render(w, http.StatusOK, "forecast", page)
 }
 

@@ -30,6 +30,11 @@
   --over-bg: #fecaca;
   --check-border: #bdbdbd;
   --shadow: rgba(0, 0, 0, 0.16);
+  /* グラフの系列色。背景 --paper で色覚の差を検証済み（ライト #efefef） */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --meter-track: #cfe0f6;
   /* 端末にあるフォントだけ使う。英字は Nunito→Roboto→Segoe UI、日本語は Noto Sans JP */
   --font-ui: "Nunito", "Roboto", "Segoe UI", "Noto Sans JP", sans-serif;
   color-scheme: light;
@@ -67,6 +72,11 @@ html[data-theme="dark"] {
   --over-bg: #5c2222;
   --check-border: #4a4a4a;
   --shadow: rgba(0, 0, 0, 0.45);
+  /* グラフの系列色。背景 --paper で色覚の差を検証済み（ダーク #333333） */
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --meter-track: #2b3f57;
   color-scheme: dark;
 }
 
@@ -761,6 +771,95 @@ section.danger { border-color: var(--danger-line); }
 }
 /* ボタンは下端にそろえる。カードの高さが行でそろうため */
 .project-card > .actions { margin-top: auto; }
+
+/* カードの横棒（原価の予算比、工数の予定比）。超過は上限の位置で切れ目を入れ、先を赤にする */
+.meters { display: grid; gap: 0.5rem; }
+.meter-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.meter-head strong { color: var(--ink); font-weight: 600; }
+.meter-bar { display: block; }
+.meter-track { fill: var(--meter-track); }
+.meter-fill { fill: var(--series-1); }
+.meter-fill.over { fill: var(--danger); }
+.meter-gap { fill: var(--paper); }
+.project-card.over .meter-gap { fill: var(--over-bg); }
+
+/* グラフ共通。文字は文字の色、棒と線だけが系列の色を持つ */
+.chart {
+  margin: 1rem 0;
+  padding: 0.9rem 1rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  min-width: 0;
+}
+.chart-title { font-weight: 600; margin-bottom: 0.4rem; }
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0 0 0.6rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.chart-legend li { display: inline-flex; align-items: center; gap: 0.35rem; }
+.swatch { width: 10px; height: 10px; border-radius: 2px; }
+.line-key { width: 16px; height: 2px; border-radius: 1px; }
+.swatch.series-1, .line-key.series-1 { background: var(--series-1); }
+.swatch.series-2 { background: var(--series-2); }
+.swatch.series-3 { background: var(--series-3); }
+.line-key.budget { background: var(--muted); }
+.chart svg { display: block; overflow: visible; }
+.chart text { fill: var(--ink); font-size: 13px; }
+.chart text.tick { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .series-1 { fill: var(--series-1); }
+.chart .series-2 { fill: var(--series-2); }
+.chart .series-3 { fill: var(--series-3); }
+.bar:hover { opacity: 0.8; }
+.row-name .flag { fill: var(--danger); font-weight: 600; }
+
+/* 予実の画面の工程別グラフ。広い画面では原価と工数を横に並べる */
+.chart-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  gap: 0 1rem;
+}
+
+/* 実績原価の推移。左に金額の目盛り、下に月 */
+.trend-chart { container-type: inline-size; }
+.line-chart {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+}
+/* 横軸の月は、グラフが狭いと重なるので間引いた方を出す */
+.line-chart .sparse { display: none; }
+@container (max-width: 560px) {
+  .line-chart .dense { display: none; }
+  .line-chart .sparse { display: block; }
+}
+.line-chart .trend {
+  fill: none;
+  stroke: var(--series-1);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.line-chart .budget { stroke: var(--muted); stroke-width: 1.5; }
+.line-chart text.budget-label { fill: var(--muted); font-size: 12px; }
+.line-chart text.end-label { font-weight: 600; }
+.line-chart .point .hit { fill: transparent; }
+.line-chart .point .dot { stroke: var(--paper); stroke-width: 2; }
+.line-chart .point:hover .dot { r: 6; }
+.chart-table { margin-top: 0.6rem; }
+.chart-table summary { cursor: pointer; color: var(--accent); font-size: 0.9rem; }
 .assign-list {
   display: grid;
   gap: 0.75rem;

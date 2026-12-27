@@ -74,6 +74,25 @@
         <h3>{{.Project.Name}}</h3>
         <span class="project-card-period">{{t "home.period" "start" (day .Project.StartDate) "end" (day .Project.EndDate)}}</span>
       </div>
+      <div class="meters">
+        {{range .Meters}}
+        <div class="meter">
+          <div class="meter-head"><span>{{.Label}}</span><strong>{{.Value}}</strong></div>
+          {{if .HasLimit}}
+          <svg class="meter-bar" width="100%" height="8" role="img" aria-label="{{.Label}} {{.Value}}">
+            <rect class="meter-track" x="0" y="0" width="100%" height="8" rx="4"></rect>
+            {{if .Over}}
+            <rect class="meter-fill over" x="0" y="0" width="100%" height="8" rx="4"></rect>
+            <rect class="meter-fill" x="0" y="0" width="{{pct .LimitPct}}" height="8" rx="4"></rect>
+            <rect class="meter-gap" x="{{pct .LimitPct}}" y="0" width="2" height="8"></rect>
+            {{else}}
+            <rect class="meter-fill" x="0" y="0" width="{{pct .FillPct}}" height="8" rx="4"></rect>
+            {{end}}
+          </svg>
+          {{end}}
+        </div>
+        {{end}}
+      </div>
       <dl class="project-card-figures">
         <div><dt>{{t "project.order_amount"}}</dt><dd>{{yenp .Project.OrderAmount}}</dd></div>
         <div><dt>{{t "report.budget_total"}}</dt><dd>{{yen .Report.BudgetYen}}</dd></div>

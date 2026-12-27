@@ -1,0 +1,57 @@
+package web
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+// TestNewMeter は、横棒の割合・超過・上限なしの扱いを確かめます。
+func TestNewMeter(t *testing.T) {
+	srv, _ := newSessionTestApp(t)
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+
+	m := srv.newMeter(r, "原価", 600, 1000)
+	if m.Over || m.FillPct != 60 || m.LimitPct != 100 || m.Value != "60%" {
+		t.Errorf("within: %+v", m)
+	}
+	m = srv.newMeter(r, "原価", 1250, 1000)
+	if !m.Over || m.FillPct != 100 || m.LimitPct != 80 || m.Value != "125%（超過）" {
+		t.Errorf("over: %+v", m)
+	}
+	m = srv.newMeter(r, "原価", 500, 0)
+	if m.HasLimit || m.Value != "—" {
+		t.Errorf("no limit: %+v", m)
+	}
+}
+
+// TestNiceCeil は、目盛りの上端が値以上のきりのよい数になることを確かめます。
+func TestNiceCeil(t *testing.T) {
+	for in, want := range map[int64]int64{0: 1, 1: 1, 3: 4, 9: 10, 2100: 2500, 3200000: 4000000, 9000000: 10000000, 4800: 5000} {
+		if got := niceCeil(in); got != want {
+			t.Errorf("niceCeil(%d) = %d, want %d", in, got, want)
+		}
+	}
+}
+
+// TestMonthLabels は、月の目盛りが上限ほどに間引かれ、最後の月が必ず入ることを確かめます。
+func TestMonthLabels(t *testing.T) {
+	var points []linePoint
+	for i, m := range []string{"04", "05", "06", "07", "08", "09", "10", "11"} {
+		points = append(points, linePoint{XPct: 3 + 94*float64(i)/7, Month: "2026-" + m})
+	}
+	got := monthLabels(points, 3)
+	var months []string
+	for _, l := range got {
+		months = append(months, l.Label)
+	}
+	if len(months) != 3 || months[0] != "2026-04" || months[2] != "2026-11" {
+		t.Fatalf("labels = %v", months)
+	}
+	if got[0].Anchor != "start" || got[2].Anchor != "end" {
+		t.Fatalf("anchors = %+v", got)
+	}
+	if one := monthLabels(points[:1], 3); len(one) != 1 || one[0].Anchor != "middle" {
+		t.Fatalf("single = %+v", one)
+	}
+}

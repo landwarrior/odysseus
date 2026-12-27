@@ -1,0 +1,329 @@
+package web
+
+import (
+	"math"
+	"net/http"
+	"strconv"
+
+	"odysseus/internal/calc"
+	"odysseus/internal/report"
+)
+
+// グラフは SVG で描きます。CSP で style 属性が使えないため、幅と位置は SVG の属性（% か px）で渡します。
+// 色は CSS のクラスで付け、ライトとダークで切り替えます。
+
+// meterView は値を上限と比べる横棒1本です。FillPct と LimitPct は棒全体に対する % です。
+// 上限を超えたときは値の位置を右端にし、上限の位置に縦線を引きます。
+// HasLimit が偽（上限が 0 以下）のときは棒を出しません。
+type meterView struct {
+	Label    string
+	Value    string
+	FillPct  float64
+	LimitPct float64
+	Over     bool
+	HasLimit bool
+}
+
+// newMeter は value を limit と比べる横棒です。label は棒の名前、文言は r の利用者の言語です。
+func (s *Server) newMeter(r *http.Request, label string, value, limit int64) meterView {
+	m := meterView{Label: label, HasLimit: limit > 0}
+	if !m.HasLimit {
+		m.Value = "—"
+		return m
+	}
+	percent := int64(math.Round(float64(value) * 100 / float64(limit)))
+	m.Over = value > limit
+	if m.Over {
+		m.FillPct = 100
+		m.LimitPct = float64(limit) * 100 / float64(value)
+		m.Value = s.T(r, "chart.percent_over", "pct", strconv.FormatInt(percent, 10))
+		return m
+	}
+	m.FillPct = float64(value) * 100 / float64(limit)
+	m.LimitPct = 100
+	m.Value = s.T(r, "chart.percent", "pct", strconv.FormatInt(percent, 10))
+	return m
+}
+
+// homeMeters はホームのカードに出す、原価と工数の2本です。
+func (s *Server) homeMeters(r *http.Request, rep report.Report) []meterView {
+	return []meterView{
+		s.newMeter(r, s.T(r, "chart.cost_vs_budget"), rep.ActualCostYen, rep.BudgetYen),
+		s.newMeter(r, s.T(r, "chart.effort_vs_plan"), rep.ActualMinutes, rep.PlannedMinutes),
+	}
+}
+
+// barSeries は横棒グラフの系列1つです。Class は色を決める CSS クラス（series-1 など）です。
+type barSeries struct {
+	Label string
+	Class string
+}
+
+// barMark は横棒1本です。Y は棒の上端（px）、Pct は幅（%）、Title はホバーで出す説明です。
+type barMark struct {
+	Class string
+	Y     int
+	Pct   float64
+	Title string
+}
+
+// barRow は工程1つ分の棒の組です。NameY は名前の行の基線（px）です。
+// Flag が空でないときは、名前の横に超過の印として出します。
+type barRow struct {
+	Name  string
+	NameY int
+	Flag  string
+	Bars  []barMark
+}
+
+// chartTick は軸の目盛り1つです。Pct は横位置（%）、Anchor は SVG の text-anchor です。
+type chartTick struct {
+	Pct    float64
+	Label  string
+	Anchor string
+}
+
+// barChart は工程ごとの横棒グラフです。全工程で同じ目盛りを使います。
+// Height は SVG の高さ（px）で、目盛りの文字の帯を含みます。AxisY は目盛りの文字の基線です。
+type barChart struct {
+	Title  string
+	Series []barSeries
+	Rows   []barRow
+	Ticks  []chartTick
+	Height int
+	PlotH  int
+	AxisY  int
+}
+
+// 横棒グラフの寸法（px）です。棒は 10px、棒の間は 2px、名前の行は 20px です。
+const (
+	barThick   = 10
+	barGap     = 2
+	barNameH   = 22
+	barRowGap  = 14
+	barAxisPad = 18
+)
+
+// newBarChart は rows の値（行×系列）から横棒グラフを組み立てます。
+// names は行の名前、flags は行ごとの超過の印（空なら出さない）、format は値を文字にする関数です。
+func newBarChart(title string, series []barSeries, names, flags []string, values [][]int64, format func(int64) string) barChart {
+	var top int64
+	for _, row := range values {
+		for _, v := range row {
+			top = max(top, v)
+		}
+	}
+	scale := niceCeil(top)
+	c := barChart{Title: title, Series: series}
+	y := 0
+	for i, name := range names {
+		row := barRow{Name: name, NameY: y + 15, Flag: flags[i]}
+		y += barNameH
+		for j, v := range values[i] {
+			row.Bars = append(row.Bars, barMark{
+				Class: series[j].Class,
+				Y:     y,
+				Pct:   pctOf(v, scale),
+				Title: series[j].Label + " " + format(v),
+			})
+			y += barThick + barGap
+		}
+		y += barRowGap - barGap
+		c.Rows = append(c.Rows, row)
+	}
+	c.PlotH = y
+	c.AxisY = y + barAxisPad - 4
+	c.Height = y + barAxisPad
+	c.Ticks = []chartTick{
+		{Pct: 0, Label: format(0), Anchor: "start"},
+		{Pct: 50, Label: format(scale / 2), Anchor: "middle"},
+		{Pct: 100, Label: format(scale), Anchor: "end"},
+	}
+	return c
+}
+
+// processCharts は予実の画面に出す、工程ごとの原価と工数の横棒グラフです。
+func (s *Server) processCharts(r *http.Request, rep report.Report) (cost, effort barChart) {
+	budget := barSeries{Label: s.T(r, "projects.budget"), Class: "series-1"}
+	planned := barSeries{Label: s.T(r, "report.planned_cost"), Class: "series-2"}
+	actual := barSeries{Label: s.T(r, "report.actual_cost"), Class: "series-3"}
+	plannedEffort := barSeries{Label: s.T(r, "chart.planned_effort"), Class: "series-2"}
+	actualEffort := barSeries{Label: s.T(r, "chart.actual_effort"), Class: "series-3"}
+
+	var names, costFlags, effortFlags []string
+	var costs, efforts [][]int64
+	for _, p := range rep.Processes {
+		names = append(names, p.Name)
+		costs = append(costs, []int64{p.BudgetYen, p.PlannedCostYen, p.ActualCostYen})
+		// 工数は 0.1 人日の個数で比べます。分のままだと目盛りが半端な人日になるためです。
+		efforts = append(efforts, []int64{
+			calc.PersonDayTenths(p.PlannedMinutes, s.cfg.StandardMinutes),
+			calc.PersonDayTenths(p.ActualMinutes, s.cfg.StandardMinutes),
+		})
+		costFlags = append(costFlags, flagIf(p.OverBudget, s.T(r, "chart.over_budget")))
+		effortFlags = append(effortFlags, flagIf(p.OverPlan, s.T(r, "chart.over_plan")))
+	}
+	pdays := func(tenths int64) string {
+		return s.T(r, "chart.pdays", "pdays", calc.FormatPersonDayTenths(tenths))
+	}
+	cost = newBarChart(s.T(r, "chart.process_cost"), []barSeries{budget, planned, actual}, names, costFlags, costs, calc.FormatYen)
+	effort = newBarChart(s.T(r, "chart.process_effort"), []barSeries{plannedEffort, actualEffort}, names, effortFlags, efforts, pdays)
+	return cost, effort
+}
+
+// flagIf は on のときだけ label を返します。
+func flagIf(on bool, label string) string {
+	if on {
+		return label
+	}
+	return ""
+}
+
+// linePoint は折れ線の点1つです。XPct は横位置（%）、X は viewBox 上の横位置、Y は縦位置（px）です。
+type linePoint struct {
+	XPct  float64
+	X     float64
+	Y     float64
+	Month string
+	Value string
+	Title string
+}
+
+// yTick は縦軸の目盛り1つです。Y は縦位置（px）です。
+type yTick struct {
+	Y     float64
+	Label string
+}
+
+// lineChart は実績原価の累計の推移です。予算は横線で重ねます。
+// Path は折れ線の SVG パスで、横は 0〜1000 の viewBox、縦は px です。
+// Labels と SparseLabels は横軸に出す月です。多いと重なるので間引きます。
+// 広い画面では Labels、狭い画面では SparseLabels を出します（CSS で切り替え）。
+type lineChart struct {
+	Title        string
+	Points       []linePoint
+	Labels       []chartTick
+	SparseLabels []chartTick
+	YTicks       []yTick
+	Path         string
+	PlotH        int
+	HasBudget    bool
+	BudgetY      float64
+	BudgetLabel  string
+	Last         linePoint
+	Unknown      bool
+}
+
+// 折れ線グラフの寸法（px）です。上に終点の値を書く余白を取ります。
+const (
+	lineTop   = 24
+	linePlotH = 220
+	// lineInset は左右の端の点が欠けないよう、横方向に空ける割合（%）です。
+	lineInset = 3.0
+	// maxXLabels と sparseXLabels は横軸に出す月の数の目安です。前者は広い画面、後者は狭い画面用です。
+	maxXLabels    = 6
+	sparseXLabels = 3
+)
+
+// newLineChart は points（月末ごとの累計）と予算 budgetYen から折れ線グラフを組み立てます。
+func (s *Server) newLineChart(r *http.Request, points []report.MonthPoint, budgetYen int64) lineChart {
+	c := lineChart{Title: s.T(r, "chart.monthly_cost"), PlotH: linePlotH}
+	if len(points) == 0 {
+		return c
+	}
+	var top int64 = budgetYen
+	for _, p := range points {
+		top = max(top, p.ActualCostYen)
+		c.Unknown = c.Unknown || !p.ActualKnown
+	}
+	scale := niceCeil(top)
+	yOf := func(v int64) float64 {
+		return float64(lineTop) + float64(linePlotH-lineTop)*(1-float64(v)/float64(scale))
+	}
+	for i, p := range points {
+		x := 50.0
+		if len(points) > 1 {
+			x = lineInset + (100-2*lineInset)*float64(i)/float64(len(points)-1)
+		}
+		value := calc.FormatYen(p.ActualCostYen)
+		if !p.ActualKnown {
+			value += " ※"
+		}
+		pt := linePoint{XPct: x, X: x * 10, Y: yOf(p.ActualCostYen), Month: p.Month, Value: value, Title: p.Month + " " + value}
+		c.Points = append(c.Points, pt)
+		if i == 0 {
+			c.Path = "M" + num(pt.X) + " " + num(pt.Y)
+		} else {
+			c.Path += " L" + num(pt.X) + " " + num(pt.Y)
+		}
+	}
+	c.Labels = monthLabels(c.Points, maxXLabels)
+	c.SparseLabels = monthLabels(c.Points, sparseXLabels)
+	c.Last = c.Points[len(c.Points)-1]
+	if budgetYen > 0 {
+		c.HasBudget = true
+		c.BudgetY = yOf(budgetYen)
+		c.BudgetLabel = s.T(r, "chart.budget_line", "yen", calc.FormatYen(budgetYen))
+	}
+	for i := 0; i <= 4; i++ {
+		v := scale * int64(i) / 4
+		c.YTicks = append(c.YTicks, yTick{Y: yOf(v), Label: calc.FormatYen(v)})
+	}
+	return c
+}
+
+// monthLabels は points から、横軸に出す月を最大 limit 個ほど等間隔に選びます。最後の月は必ず入れます。
+// 最後の月が1つ前と近すぎるときは、1つ前を外して重なりを避けます。両端の文字は内側へ寄せます。
+func monthLabels(points []linePoint, limit int) []chartTick {
+	step := (len(points) + limit - 1) / limit
+	var out []chartTick
+	for i, p := range points {
+		if i%step == 0 || i == len(points)-1 {
+			out = append(out, chartTick{Pct: p.XPct, Label: p.Month, Anchor: "middle"})
+		}
+	}
+	if n := len(out); n >= 3 && out[n-1].Pct-out[n-2].Pct < (100-2*lineInset)/float64(limit)/1.5 {
+		out = append(out[:n-2], out[n-1])
+	}
+	if len(out) > 1 {
+		out[0].Anchor = "start"
+		out[len(out)-1].Anchor = "end"
+	}
+	return out
+}
+
+// niceCeil は n 以上で、1・2・2.5・4・5 の10のべき乗倍のうち最小の数です。目盛りの上端に使います。
+// n が 0 以下なら 1 です。
+func niceCeil(n int64) int64 {
+	if n <= 0 {
+		return 1
+	}
+	pow := int64(1)
+	for pow*10 <= n {
+		pow *= 10
+	}
+	for _, f := range []float64{1, 2, 2.5, 4, 5, 10} {
+		v := f * float64(pow)
+		// 2.5 は 10 以上でないと整数にならないので、小さい値では使いません。
+		if v != math.Trunc(v) {
+			continue
+		}
+		if int64(v) >= n {
+			return int64(v)
+		}
+	}
+	return pow * 10
+}
+
+// pctOf は v が scale の何 % かです。
+func pctOf(v, scale int64) float64 {
+	if scale <= 0 {
+		return 0
+	}
+	return float64(v) * 100 / float64(scale)
+}
+
+// num は SVG の座標を小数2桁までの文字にします。
+func num(f float64) string {
+	return strconv.FormatFloat(f, 'f', 2, 64)
+}
