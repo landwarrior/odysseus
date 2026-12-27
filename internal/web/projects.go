@@ -935,6 +935,7 @@ func (s *Server) handleRecalc(w http.ResponseWriter, r *http.Request) {
 
 // forecastPage は1案件の予実画面です。
 // CostChart と EffortChart は工程ごとの横棒、Trend は実績原価の累計の推移です。
+// TaskGroups は Report.Tasks を工程ごとにまとめたものです。
 type forecastPage struct {
 	base
 	Project     store.Project
@@ -943,6 +944,29 @@ type forecastPage struct {
 	CostChart   barChart
 	EffortChart barChart
 	Trend       lineChart
+	TaskGroups  []taskGroup
+}
+
+// taskGroup は1つの工程のタスクです。
+type taskGroup struct {
+	ProcessName string
+	Tasks       []report.TaskRow
+}
+
+// groupTasks は tasks を工程ごとにまとめます。工程の並びは tasks に最初に出てきた順、工程の中は tasks の順です。
+func groupTasks(tasks []report.TaskRow) []taskGroup {
+	var groups []taskGroup
+	index := map[string]int{}
+	for _, task := range tasks {
+		i, ok := index[task.ProcessName]
+		if !ok {
+			i = len(groups)
+			index[task.ProcessName] = i
+			groups = append(groups, taskGroup{ProcessName: task.ProcessName})
+		}
+		groups[i].Tasks = append(groups[i].Tasks, task)
+	}
+	return groups
 }
 
 // handleForecast はパスの案件の予実を計算して出します。
@@ -969,6 +993,7 @@ func (s *Server) handleForecast(w http.ResponseWriter, r *http.Request) {
 		Report:    report.BuildWithContext(bundle, peers, now),
 	}
 	page.CostChart, page.EffortChart = s.processCharts(r, page.Report)
+	page.TaskGroups = groupTasks(page.Report.Tasks)
 	page.Trend = s.newLineChart(r, report.MonthlyActual(bundle, peers, now), page.Report.BudgetYen)
 	s.render(w, http.StatusOK, "forecast", page)
 }

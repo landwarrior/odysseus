@@ -809,7 +809,17 @@ section.danger { border-color: var(--danger-line); }
   border-color: var(--danger);
 }
 .data-card-head { display: grid; gap: 0.15rem; }
-.data-card-head h3 { margin: 0; }
+.data-card-head :is(h3, h4) { margin: 0; }
+.data-card-head h4 { font-size: 1.05rem; }
+/* タスクは工程ごとにまとめる。工程名の見出しの下に、その工程のタスクのカードを並べる */
+.task-group { margin: 1.25rem 0; }
+.task-group-title {
+  margin: 0 0 0.5rem;
+  padding-left: 0.6rem;
+  border-left: 4px solid var(--accent);
+  font-size: 1.1rem;
+}
+.task-group .card-list { margin-top: 0.5rem; }
 .data-card-sub { color: var(--muted); font-size: 0.85rem; }
 .data-card-flags { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; }
 .data-card-flags .flag { color: var(--danger); font-size: 0.85rem; font-weight: 600; }

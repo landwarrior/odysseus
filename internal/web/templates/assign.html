@@ -182,22 +182,26 @@
   {{if .Report.Tasks}}
   <h2>{{t "schedule.col_task"}}</h2>
   <p class="note">{{t "forecast.task_note"}}</p>
-  <ul class="card-list compact">
-    {{range .Report.Tasks}}
-    <li class="data-card{{if .OverPlan}} over{{end}}">
-      <div class="data-card-head">
-        <span class="data-card-sub">{{.ProcessName}}</span>
-        <h3>{{.Name}}</h3>
-        {{if .OverPlan}}<span class="data-card-flags"><span class="flag">{{t "chart.over_plan"}}</span></span>{{end}}
-      </div>
-      <dl class="card-figures cols-3">
-        <div><dt>{{t "projects.task_estimate"}}</dt><dd>{{pdays .PlannedMinutes}}</dd></div>
-        <div><dt>{{t "report.actual_pdays"}}</dt><dd>{{pdays .ActualMinutes}}</dd></div>
-        <div><dt>{{t "forecast.diff"}}</dt><dd>{{pdays (sub .PlannedMinutes .ActualMinutes)}}</dd></div>
-      </dl>
-    </li>
-    {{end}}
-  </ul>
+  {{range .TaskGroups}}
+  <section class="task-group">
+    <h3 class="task-group-title">{{.ProcessName}}</h3>
+    <ul class="card-list compact">
+      {{range .Tasks}}
+      <li class="data-card{{if .OverPlan}} over{{end}}">
+        <div class="data-card-head">
+          <h4>{{.Name}}</h4>
+          {{if .OverPlan}}<span class="data-card-flags"><span class="flag">{{t "chart.over_plan"}}</span></span>{{end}}
+        </div>
+        <dl class="card-figures cols-3">
+          <div><dt>{{t "projects.task_estimate"}}</dt><dd>{{pdays .PlannedMinutes}}</dd></div>
+          <div><dt>{{t "report.actual_pdays"}}</dt><dd>{{pdays .ActualMinutes}}</dd></div>
+          <div><dt>{{t "forecast.diff"}}</dt><dd>{{pdays (sub .PlannedMinutes .ActualMinutes)}}</dd></div>
+        </dl>
+      </li>
+      {{end}}
+    </ul>
+  </section>
+  {{end}}
   {{end}}
   <h2>{{t "people.title"}}</h2>
   {{if not .Report.People}}<p>{{t "assign.none"}}</p>{{end}}

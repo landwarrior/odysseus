@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"odysseus/internal/report"
 )
 
 // TestNewMeter は、横棒の割合・超過・上限なしの扱いを確かめます。
@@ -53,5 +55,23 @@ func TestMonthLabels(t *testing.T) {
 	}
 	if one := monthLabels(points[:1], 3); len(one) != 1 || one[0].Anchor != "middle" {
 		t.Fatalf("single = %+v", one)
+	}
+}
+
+// TestGroupTasks は、タスクが工程ごとにまとまり、工程は最初に出た順、工程の中は元の順になることを確かめます。
+func TestGroupTasks(t *testing.T) {
+	got := groupTasks([]report.TaskRow{
+		{ProcessName: "設計", Name: "画面"},
+		{ProcessName: "製造", Name: "受注"},
+		{ProcessName: "設計", Name: "API"},
+	})
+	if len(got) != 2 || got[0].ProcessName != "設計" || got[1].ProcessName != "製造" {
+		t.Fatalf("groups = %+v", got)
+	}
+	if len(got[0].Tasks) != 2 || got[0].Tasks[0].Name != "画面" || got[0].Tasks[1].Name != "API" {
+		t.Fatalf("design tasks = %+v", got[0].Tasks)
+	}
+	if groupTasks(nil) != nil {
+		t.Fatal("no tasks should give no groups")
 	}
 }
