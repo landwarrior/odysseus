@@ -26,6 +26,8 @@ const maxMonths = 60
 // 案件が asOf より前に終わっていれば、終了月より後で累計が変わらない月を末尾から除きます。
 // どの月に原価が載るか（準委任の計上の決まり）をここで真似ず、計算した結果で決めるためです。
 // これで、終了後も続く準委任などの原価は、載った月の点に出ます。
+// 終了済みの案件では、累計が変わりえない月（changeBound より後）はそもそも計算しません。
+// 計算は新しい月からさかのぼり、maxMonths 件で止めます。
 // 開始日が無いときは、最初の実績かアサインの開始の月からです。始まりが分からなければ nil です。
 // peers と asOf の意味は BuildWithContext と同じです。
 func MonthlyActual(b store.Bundle, peers []store.Bundle, asOf time.Time) []MonthPoint {
@@ -49,52 +51,78 @@ func MonthlyActual(b store.Bundle, peers []store.Bundle, asOf time.Time) []Month
 	if start == "" {
 		start = earliest
 	}
-	months := calc.CalendarMonths(start, max(asOfDate, lastEntry))
-	if len(months) == 0 {
-		return nil
-	}
-	// 終了月より後の月は末尾で除くかもしれないので、その分を足した数だけ計算します。
+	last := max(asOfDate, lastEntry)
 	endMonth := ""
 	if b.Project.EndDate != "" && b.Project.EndDate < asOfDate {
 		endMonth = b.Project.EndDate[:min(7, len(b.Project.EndDate))]
+		last = max(min(last, changeBound(b, asOfDate, lastEntry)), start)
 	}
-	after := 0
-	for _, ym := range months {
-		if endMonth != "" && ym > endMonth {
-			after++
+	months := calc.CalendarMonths(start, last)
+	if len(months) == 0 {
+		return nil
+	}
+	// 新しい月からさかのぼって計算し、maxMonths 件そろったら止めます。古い開始日や遠い未来日の実績があっても、
+	// 計算する回数が表示する月数を大きく超えないようにするためです。
+	// 終了月より後で、1つ前の月と累計が同じ月は末尾から除きます（droppable の間は、新しい方の点を古い方で置き換えます）。
+	// 除いた月の値は残る月と同じなので、最後の点は引き続き予実の実績原価と一致します。
+	rev := make([]MonthPoint, 0, min(len(months), maxMonths))
+	droppable := endMonth != ""
+	for i := len(months) - 1; i >= 0 && (len(rev) < maxMonths || droppable); i-- {
+		p := monthPoint(b, peers, asOf, months[i], i == len(months)-1)
+		if droppable && len(rev) == 1 && rev[0].Month > endMonth && rev[0] == withMonth(p, rev[0].Month) {
+			rev[0] = p
+			continue
+		}
+		if len(rev) == 1 {
+			droppable = false
+		}
+		if len(rev) < maxMonths {
+			rev = append(rev, p)
 		}
 	}
-	if keep := maxMonths + after; len(months) > keep {
-		months = months[len(months)-keep:]
-	}
-	out := make([]MonthPoint, 0, len(months))
-	for i, ym := range months {
-		var rep Report
-		if i == len(months)-1 {
-			rep = BuildWithContext(b, peers, asOf)
-		} else {
-			end := monthEnd(ym)
-			endDate := end.UTC().Format("2006-01-02")
-			upTo := b
-			upTo.Entries = nil
-			for _, e := range b.Entries {
-				if e.WorkDate <= endDate {
-					upTo.Entries = append(upTo.Entries, e)
-				}
-			}
-			rep = BuildWithContext(upTo, peers, earlier(end, asOf))
-		}
-		out = append(out, MonthPoint{Month: ym, ActualCostYen: rep.ActualCostYen, ActualKnown: rep.ActualKnown})
-	}
-	// 終了月より後で、1つ前の月と累計が同じ月を末尾から除きます。除いた月の値は残る月と同じなので、
-	// 最後の点は引き続き予実の実績原価と一致します。
-	for n := len(out); endMonth != "" && n >= 2 && out[n-1].Month > endMonth && out[n-1] == withMonth(out[n-2], out[n-1].Month); n = len(out) {
-		out = out[:n-1]
-	}
-	if len(out) > maxMonths {
-		out = out[len(out)-maxMonths:]
+	out := make([]MonthPoint, len(rev))
+	for i, p := range rev {
+		out[len(rev)-1-i] = p
 	}
 	return out
+}
+
+// changeBound は、終了済みの案件 b で累計が変わりうる最後の日（YYYY-MM-DD）の、ゆるい上限です。
+// 終了日、最後の実績の日、asOfDate までに始まる月を持つ準委任の終わり（無ければ asOfDate）のうち最も遅い日です。
+// 計算する月を減らすためだけに使います。どの月に原価が載るかは、計算した結果で決めます。
+func changeBound(b store.Bundle, asOfDate, lastEntry string) string {
+	bound := max(b.Project.EndDate, lastEntry)
+	for _, a := range b.Assignments {
+		if a.RateKind != store.RateKindMonthly || a.StartDate == "" || a.StartDate[:min(7, len(a.StartDate))] > asOfDate[:7] {
+			continue
+		}
+		end := asOfDate
+		if a.EndDate != "" {
+			end = min(end, a.EndDate)
+		}
+		bound = max(bound, end)
+	}
+	return bound
+}
+
+// monthPoint は ym（YYYY-MM）の月末までの累計です。isLast のときは BuildWithContext(b, peers, asOf) そのものです。
+func monthPoint(b store.Bundle, peers []store.Bundle, asOf time.Time, ym string, isLast bool) MonthPoint {
+	var rep Report
+	if isLast {
+		rep = BuildWithContext(b, peers, asOf)
+	} else {
+		end := monthEnd(ym)
+		endDate := end.UTC().Format("2006-01-02")
+		upTo := b
+		upTo.Entries = nil
+		for _, e := range b.Entries {
+			if e.WorkDate <= endDate {
+				upTo.Entries = append(upTo.Entries, e)
+			}
+		}
+		rep = BuildWithContext(upTo, peers, earlier(end, asOf))
+	}
+	return MonthPoint{Month: ym, ActualCostYen: rep.ActualCostYen, ActualKnown: rep.ActualKnown}
 }
 
 // withMonth は p の月を ym に替えたものです。月以外が同じかを比べるのに使います。

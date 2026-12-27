@@ -196,3 +196,55 @@ func TestMonthlyActualWithoutStart(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+// TestMonthlyActualStopsAtEndForLongFinishedProject は、何年も前に終わった案件でも、
+// 推移が終了月で止まり、最後の点が予実の実績原価と一致することを確かめます。
+func TestMonthlyActualStopsAtEndForLongFinishedProject(t *testing.T) {
+	b := store.Bundle{
+		Project: store.Project{ID: "p", StartDate: "2010-01-01", EndDate: "2011-06-30", Status: "done"},
+		Lines:   []store.ProcessLine{{ID: "l", ProcessName: "製造"}},
+		Assignments: []store.Assignment{{
+			ID: "a", ProjectProcessID: "l", PersonID: "h", RoleID: "pg",
+			StartDate: "2010-01-01", EndDate: "2011-06-30", RateKind: store.RateKindHourly,
+		}},
+		Entries: []store.TimeEntry{
+			{ID: "e1", AssignmentID: "a", WorkDate: "2010-03-01", Minutes: 60},
+			{ID: "e2", AssignmentID: "a", WorkDate: "2011-06-10", Minutes: 60},
+		},
+		Rates: []store.Rate{{PersonID: "h", RoleID: "pg", FromDate: "2000-01-01", HourlyYen: store.Yen(6000)}},
+	}
+	asOf := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	got := MonthlyActual(b, []store.Bundle{b}, asOf)
+	if len(got) != 18 || got[0].Month != "2010-01" || got[len(got)-1].Month != "2011-06" {
+		t.Fatalf("months = %d, %+v .. %+v", len(got), got[0], got[len(got)-1])
+	}
+	if total := Build(b, asOf).ActualCostYen; got[len(got)-1].ActualCostYen != total || total != 12000 {
+		t.Errorf("last month %d, report %d", got[len(got)-1].ActualCostYen, total)
+	}
+}
+
+// TestMonthlyActualKeepsLatestMonthsForLongProject は、開始の古い案件では直近 maxMonths か月だけを出し、
+// 最後の点が予実の実績原価と一致することを確かめます。
+func TestMonthlyActualKeepsLatestMonthsForLongProject(t *testing.T) {
+	b := store.Bundle{
+		Project: store.Project{ID: "p", StartDate: "2000-01-01", Status: "active"},
+		Lines:   []store.ProcessLine{{ID: "l", ProcessName: "製造"}},
+		Assignments: []store.Assignment{{
+			ID: "a", ProjectProcessID: "l", PersonID: "h", RoleID: "pg",
+			StartDate: "2000-01-01", RateKind: store.RateKindHourly,
+		}},
+		Entries: []store.TimeEntry{
+			{ID: "e1", AssignmentID: "a", WorkDate: "2000-03-01", Minutes: 60},
+			{ID: "e2", AssignmentID: "a", WorkDate: "2026-11-10", Minutes: 60},
+		},
+		Rates: []store.Rate{{PersonID: "h", RoleID: "pg", FromDate: "2000-01-01", HourlyYen: store.Yen(6000)}},
+	}
+	asOf := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	got := MonthlyActual(b, []store.Bundle{b}, asOf)
+	if len(got) != maxMonths || got[0].Month != "2022-01" || got[len(got)-1].Month != "2026-12" {
+		t.Fatalf("months = %d, %+v .. %+v", len(got), got[0], got[len(got)-1])
+	}
+	if got[0].ActualCostYen != 6000 || got[len(got)-1].ActualCostYen != Build(b, asOf).ActualCostYen {
+		t.Errorf("first %+v, last %+v", got[0], got[len(got)-1])
+	}
+}
