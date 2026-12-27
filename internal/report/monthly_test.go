@@ -136,6 +136,26 @@ func TestMonthlyActualExtendsPastProjectEndForMonthly(t *testing.T) {
 	}
 }
 
+// TestMonthlyActualIgnoresMonthlyNotStarted は、asOf より後に始まる準委任があっても、
+// 終わった案件の推移を asOf の月まで延ばさないことを確かめます。
+func TestMonthlyActualIgnoresMonthlyNotStarted(t *testing.T) {
+	order := int64(5000000)
+	b := store.Bundle{
+		Project: store.Project{ID: "p", StartDate: "2026-04-01", EndDate: "2026-06-30", Status: "active", OrderAmount: &order},
+		Lines:   []store.ProcessLine{{ID: "l", ProcessName: "製造"}},
+		Assignments: []store.Assignment{{
+			ID: "a", ProjectID: "p", ProjectProcessID: "l", PersonID: "h", RoleID: "se",
+			StartDate: "2027-01-01", EndDate: "2027-03-31", RateKind: store.RateKindMonthly,
+		}},
+		Rates: []store.Rate{{PersonID: "h", RoleID: "se", FromDate: "2026-01-01", MonthlyYen: store.Yen(100000)}},
+	}
+	asOf := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	got := MonthlyActual(b, []store.Bundle{b}, asOf)
+	if len(got) != 3 || got[len(got)-1].Month != "2026-06" {
+		t.Fatalf("months = %+v", got)
+	}
+}
+
 // TestMonthlyActualWithoutStart は、開始の手がかりが無い案件では推移を出さないことを確かめます。
 func TestMonthlyActualWithoutStart(t *testing.T) {
 	b := store.Bundle{Project: store.Project{ID: "p", Status: "active"}}

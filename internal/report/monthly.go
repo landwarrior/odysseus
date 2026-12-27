@@ -23,7 +23,7 @@ const maxMonths = 60
 // 最後の月は BuildWithContext(b, peers, asOf) そのものなので、予実の実績原価と必ず一致します。
 // 期間は案件の開始月から asOf の月までです。案件が asOf より前に終わっていれば、終了月までです。
 // どちらの場合も、原価が載る最後の月まで延ばします。それより後の日付の請負の実績（未来日も予実の実績原価には入る）と、
-// 案件の終了後も続く準委任のアサイン（asOf の月まで）です。最後の月の累計に、それより後の月の原価が混ざらないようにするためです。
+// 案件の終了後も続く準委任のアサイン（asOf までに始まったものだけ。asOf の月まで）です。最後の月の累計に、それより後の月の原価が混ざらないようにするためです。
 // 開始日が無いときは、最初の実績かアサインの開始の月からです。始まりが分からなければ nil です。
 // peers と asOf の意味は BuildWithContext と同じです。
 func MonthlyActual(b store.Bundle, peers []store.Bundle, asOf time.Time) []MonthPoint {
@@ -43,7 +43,8 @@ func MonthlyActual(b store.Bundle, peers []store.Bundle, asOf time.Time) []Month
 		if a.StartDate != "" && (earliest == "" || a.StartDate < earliest) {
 			earliest = a.StartDate
 		}
-		if a.RateKind == store.RateKindMonthly && a.EndDate != "" {
+		// まだ始まっていない準委任は asOf までの原価を生まないので、推移を延ばす理由にしません。
+		if a.RateKind == store.RateKindMonthly && a.StartDate != "" && a.StartDate <= asOfDate && a.EndDate != "" {
 			lastMonthly = max(lastMonthly, min(a.EndDate, asOfDate))
 		}
 	}
