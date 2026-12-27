@@ -1,0 +1,83 @@
+package report
+
+import (
+	"testing"
+	"time"
+
+	"odysseus/internal/store"
+)
+
+// TestMonthlyActualAccumulatesHourlyEntries は、請負の実績が月末ごとに累計され、最後の月が Build と一致することを確かめます。
+func TestMonthlyActualAccumulatesHourlyEntries(t *testing.T) {
+	b := store.Bundle{
+		Project: store.Project{ID: "p", StartDate: "2026-04-10", EndDate: "2026-09-30", Status: "active"},
+		Lines:   []store.ProcessLine{{ID: "l", ProcessName: "製造", PlannedMinutes: 4800}},
+		Assignments: []store.Assignment{{
+			ID: "a", ProjectProcessID: "l", PersonID: "h", RoleID: "pg",
+			StartDate: "2026-04-01", EndDate: "2026-09-30", RateKind: store.RateKindHourly,
+		}},
+		Entries: []store.TimeEntry{
+			{ID: "e1", AssignmentID: "a", WorkDate: "2026-04-30", Minutes: 60},
+			{ID: "e2", AssignmentID: "a", WorkDate: "2026-06-01", Minutes: 120},
+		},
+		Rates: []store.Rate{{PersonID: "h", RoleID: "pg", FromDate: "2026-01-01", HourlyYen: store.Yen(6000)}},
+	}
+	asOf := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	got := MonthlyActual(b, []store.Bundle{b}, asOf)
+	want := []MonthPoint{
+		{Month: "2026-04", ActualCostYen: 6000, ActualKnown: true},
+		{Month: "2026-05", ActualCostYen: 6000, ActualKnown: true},
+		{Month: "2026-06", ActualCostYen: 18000, ActualKnown: true},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("months = %+v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("month %d = %+v, want %+v", i, got[i], want[i])
+		}
+	}
+	if total := Build(b, asOf).ActualCostYen; got[len(got)-1].ActualCostYen != total {
+		t.Errorf("last month %d != report %d", got[len(got)-1].ActualCostYen, total)
+	}
+}
+
+// TestMonthlyActualCountsMonthlyRateByMonth は、準委任の原価が経過した月の分だけ累計に入ることを確かめます。
+func TestMonthlyActualCountsMonthlyRateByMonth(t *testing.T) {
+	order := int64(5000000)
+	b := store.Bundle{
+		Project: store.Project{ID: "p", Status: "active", OrderAmount: &order},
+		Lines:   []store.ProcessLine{{ID: "l", ProcessName: "製造"}},
+		Assignments: []store.Assignment{{
+			ID: "a", ProjectID: "p", ProjectProcessID: "l", PersonID: "h", RoleID: "se",
+			StartDate: "2026-04-01", EndDate: "2026-06-30", RateKind: store.RateKindMonthly,
+		}},
+		Rates: []store.Rate{{PersonID: "h", RoleID: "se", FromDate: "2026-01-01", MonthlyYen: store.Yen(300000)}},
+	}
+	asOf := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
+	got := MonthlyActual(b, []store.Bundle{b}, asOf)
+	var costs []int64
+	for _, p := range got {
+		costs = append(costs, p.ActualCostYen)
+	}
+	want := []int64{300000, 600000, 900000, 900000, 900000}
+	if len(costs) != len(want) {
+		t.Fatalf("costs = %v, want %v", costs, want)
+	}
+	for i := range want {
+		if costs[i] != want[i] {
+			t.Fatalf("costs = %v, want %v", costs, want)
+		}
+	}
+	if got[0].Month != "2026-04" || got[len(got)-1].Month != "2026-08" {
+		t.Fatalf("months = %+v", got)
+	}
+}
+
+// TestMonthlyActualWithoutStart は、開始の手がかりが無い案件では推移を出さないことを確かめます。
+func TestMonthlyActualWithoutStart(t *testing.T) {
+	b := store.Bundle{Project: store.Project{ID: "p", Status: "active"}}
+	if got := MonthlyActual(b, nil, time.Now()); got != nil {
+		t.Fatalf("got %+v", got)
+	}
+}
