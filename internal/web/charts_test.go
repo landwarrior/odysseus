@@ -77,15 +77,37 @@ func TestGroupTasks(t *testing.T) {
 	}
 }
 
-// TestHomeMetersCompareCostWithPlan は、原価の横棒が予算ではなく予定原価と比べることを確かめます。
-// 予算（工程予算の合計）は準委任を含まず、実績原価は含むため、予算と比べると準委任のある案件で過大になります。
-func TestHomeMetersCompareCostWithPlan(t *testing.T) {
+// TestHomeMetersCompareCostWithOrder は、原価の横棒が予算や予定原価ではなく受注金額と比べることを確かめます。
+// 予定原価は準委任だけ、予算は準委任を含まないため、どちらも請負と準委任を含む実績原価とは範囲が合いません。
+func TestHomeMetersCompareCostWithOrder(t *testing.T) {
 	srv, _ := newSessionTestApp(t)
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
-	rep := report.Report{BudgetYen: 500, PlannedCostYen: 2000, ActualCostYen: 1000, PlannedMinutes: 480, ActualMinutes: 240}
+	order := int64(4000)
+	rep := report.Report{OrderAmount: &order, BudgetYen: 500, PlannedCostYen: 300, ActualCostYen: 1000, PlannedMinutes: 480, ActualMinutes: 240}
 	cost := srv.homeMeters(r, rep)[0]
-	if cost.Over || cost.Value != "50%" || cost.Label != "原価（予定比）" {
+	if cost.Over || cost.Value != "25%" || cost.Label != "原価（受注比）" {
 		t.Fatalf("cost meter = %+v", cost)
+	}
+	rep.OrderAmount = nil
+	if cost := srv.homeMeters(r, rep)[0]; cost.HasLimit || cost.Value != "—" {
+		t.Fatalf("cost meter without order = %+v", cost)
+	}
+}
+
+// TestLineChartOrderLine は、推移グラフの横線が受注金額の位置に出て、未設定なら出ないことを確かめます。
+func TestLineChartOrderLine(t *testing.T) {
+	srv, _ := newSessionTestApp(t)
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	points := []report.MonthPoint{{Month: "2026-04", ActualCostYen: 300000, ActualKnown: true}}
+	line := srv.newLineChart(r, points, 1000000)
+	if !line.HasOrder || line.OrderLabel != "受注金額 ¥1,000,000" {
+		t.Fatalf("order line = %+v", line)
+	}
+	if top := line.YTicks[len(line.YTicks)-1]; line.OrderY != top.Y {
+		t.Fatalf("order line y %v, top tick %+v", line.OrderY, top)
+	}
+	if line := srv.newLineChart(r, points, 0); line.HasOrder {
+		t.Fatalf("order line without order = %+v", line)
 	}
 }
 

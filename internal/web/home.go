@@ -18,13 +18,11 @@ type homePage struct {
 }
 
 // homeRow は進行中案件1件と、その予実です。
-// OverBudget が真のときは、どれかの工程で予算を超えています。
-// Meters は原価（予算比）と工数（予定比）の横棒です。
+// Meters は原価（受注比）と工数（予定比）の横棒です。超過は横棒の赤で示し、カードの色は変えません。
 type homeRow struct {
-	Project    store.Project
-	Report     report.Report
-	OverBudget bool
-	Meters     []meterView
+	Project store.Project
+	Report  report.Report
+	Meters  []meterView
 }
 
 // handleHome は管理者に進行中案件すべての予実、責任者に担当案件の予実、
@@ -83,20 +81,7 @@ func (s *Server) appendHomeRows(r *http.Request, page *homePage, bundles []store
 	}
 	for _, bundle := range bundles {
 		rep := report.BuildWithContext(bundle, peers, time.Time{})
-		page.Rows = append(page.Rows, homeRow{
-			Project: bundle.Project, Report: rep, OverBudget: reportOverBudget(rep),
-			Meters: s.homeMeters(r, rep),
-		})
+		page.Rows = append(page.Rows, homeRow{Project: bundle.Project, Report: rep, Meters: s.homeMeters(r, rep)})
 	}
 	return nil
-}
-
-// reportOverBudget は rep の工程のどれかが予算超過なら真です。
-func reportOverBudget(rep report.Report) bool {
-	for _, process := range rep.Processes {
-		if process.OverBudget {
-			return true
-		}
-	}
-	return false
 }

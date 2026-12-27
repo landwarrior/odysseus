@@ -906,33 +906,6 @@ func (s *Server) readAssignmentValues(r *http.Request, projectID, assignmentID, 
 	return write, ""
 }
 
-// handleRecalc はパスの案件の予定原価を、現在の単価で計算し直して予実画面へ戻します。
-func (s *Server) handleRecalc(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	if _, err := s.store.GetProject(r.Context(), id); err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			http.Error(w, s.T(r, "error.not_found"), http.StatusNotFound)
-			return
-		}
-		s.fail(w, r, err)
-		return
-	}
-	updated, missing, err := s.store.RecalcPlannedCosts(r.Context(), id)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	if len(missing) > 0 {
-		s.redirectWarn(w, r, "/projects/"+id+"/forecast", s.T(r, "forecast.recalc_partial"))
-		return
-	}
-	if updated == 0 {
-		s.redirectWarn(w, r, "/projects/"+id+"/forecast", s.T(r, "forecast.recalc_none"))
-		return
-	}
-	s.redirect(w, r, "/projects/"+id+"/forecast", s.T(r, "forecast.recalculated"))
-}
-
 // forecastPage は1案件の予実画面です。
 // CostChart と EffortChart は工程ごとの横棒、Trend は実績原価の累計の推移です。
 // TaskGroups は Report.Tasks を工程ごとにまとめたものです。
@@ -994,7 +967,7 @@ func (s *Server) handleForecast(w http.ResponseWriter, r *http.Request) {
 	}
 	page.CostChart, page.EffortChart = s.processCharts(r, page.Report)
 	page.TaskGroups = groupTasks(page.Report.Tasks)
-	page.Trend = s.newLineChart(r, report.MonthlyActual(bundle, peers, now), page.Report.PlannedCostYen)
+	page.Trend = s.newLineChart(r, report.MonthlyActual(bundle, peers, now), orderYen(page.Report.OrderAmount))
 	s.render(w, http.StatusOK, "forecast", page)
 }
 

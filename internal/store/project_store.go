@@ -375,31 +375,6 @@ func (s *Store) DeleteAssignment(ctx context.Context, assignmentID string) error
 	return missing(res)
 }
 
-// RecalcPlannedCosts は projectID の予定原価を、各アサインの開始日時点の単価と単価種別で計算し直します。
-// updated は更新した件数、missingNames は単価が無くて見送った人の「人材名 / 役割名 (単価種別)」です。
-func (s *Store) RecalcPlannedCosts(ctx context.Context, projectID string) (updated int, missingNames []string, err error) {
-	assignments, err := s.ListAssignmentsByProject(ctx, projectID)
-	if err != nil {
-		return 0, nil, err
-	}
-	for _, a := range assignments {
-		rate, ok, err := s.FindRate(ctx, a.PersonID, a.RoleID, a.StartDate)
-		if err != nil {
-			return updated, missingNames, err
-		}
-		cost, okCost := plannedCostForKind(a.StartDate, a.EndDate, a.RateKind, rate, ok)
-		if !okCost {
-			missingNames = append(missingNames, a.PersonName+" / "+a.RoleName+" ("+a.RateKind+")")
-			continue
-		}
-		if _, err := s.db.Exec(ctx, `UPDATE assignment SET planned_cost_yen = ?, updated_at = ? WHERE id = ?`, cost, now(), a.ID); err != nil {
-			return updated, missingNames, err
-		}
-		updated++
-	}
-	return updated, missingNames, nil
-}
-
 // RateKindOK は kind に合う単価が rate にあるとき true です。0 円も有効です。
 func RateKindOK(kind string, rate Rate, hasRate bool) bool {
 	if !hasRate {
@@ -425,18 +400,6 @@ func RatePositive(kind string, rate Rate, hasRate bool) bool {
 		return *rate.MonthlyYen > 0
 	}
 	return *rate.HourlyYen > 0
-}
-
-// plannedCostForKind は start〜end の予定原価です。kind に合う単価が rate に無いときは false です。
-// 準委任は案件横断の受注金額比按分で求めるため、アサインには 0 を保存します。
-func plannedCostForKind(start, end, kind string, rate Rate, hasRate bool) (int64, bool) {
-	if !RateKindOK(kind, rate, hasRate) {
-		return 0, false
-	}
-	if kind == RateKindMonthly {
-		return 0, true
-	}
-	return 0, true
 }
 
 // HasPersonActualEntries は personID に from 以上 until 未満の実績が1件でもあれば真です。

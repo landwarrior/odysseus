@@ -48,10 +48,19 @@ func (s *Server) newMeter(r *http.Request, label string, value, limit int64) met
 // homeMeters はホームのカードに出す、原価と工数の2本です。
 func (s *Server) homeMeters(r *http.Request, rep report.Report) []meterView {
 	return []meterView{
-		// 予算（工程予算の合計）は準委任を含まないので、準委任を含む実績原価とは予定原価で比べます。
-		s.newMeter(r, s.T(r, "chart.cost_vs_plan"), rep.ActualCostYen, rep.PlannedCostYen),
+		// 実績原価は受注金額と比べます。予定原価は準委任だけで請負を含まず、予算は準委任を含まないため、
+		// どちらと比べても実績原価と範囲がそろいません。受注金額が未設定なら棒は出しません。
+		s.newMeter(r, s.T(r, "chart.cost_vs_order"), rep.ActualCostYen, orderYen(rep.OrderAmount)),
 		s.newMeter(r, s.T(r, "chart.effort_vs_plan"), rep.ActualMinutes, rep.PlannedMinutes),
 	}
+}
+
+// orderYen は受注金額 amount の円です。未設定（nil）なら 0 です。
+func orderYen(amount *int64) int64 {
+	if amount == nil {
+		return 0
+	}
+	return *amount
 }
 
 // barSeries は横棒グラフの系列1つです。Class は色を決める CSS クラス（series-1 など）です。
@@ -200,7 +209,7 @@ type yTick struct {
 	Label string
 }
 
-// lineChart は実績原価の累計の推移です。予定原価は横線で重ねます。
+// lineChart は実績原価の累計の推移です。受注金額は横線で重ねます。
 // Path は折れ線の SVG パスで、横は 0〜1000 の viewBox、縦は px です。
 // Labels と SparseLabels は横軸に出す月です。多いと重なるので間引きます。
 // 広い画面では Labels、狭い画面では SparseLabels を出します（CSS で切り替え）。
@@ -212,9 +221,9 @@ type lineChart struct {
 	YTicks       []yTick
 	Path         string
 	PlotH        int
-	HasPlan      bool
-	PlanY        float64
-	PlanLabel    string
+	HasOrder     bool
+	OrderY       float64
+	OrderLabel   string
 	Last         linePoint
 	Unknown      bool
 }
@@ -230,14 +239,15 @@ const (
 	sparseXLabels = 3
 )
 
-// newLineChart は points（月末ごとの累計）と予定原価 plannedYen から折れ線グラフを組み立てます。
-// 横線を予算でなく予定原価にするのは、累計が準委任を含み、予算（工程予算の合計）は含まないためです。
-func (s *Server) newLineChart(r *http.Request, points []report.MonthPoint, plannedYen int64) lineChart {
+// newLineChart は points（月末ごとの累計）と受注金額 orderYen から折れ線グラフを組み立てます。
+// 横線を受注金額にするのは、累計が請負と準委任を含み、予算は準委任を、予定原価は請負を含まないためです。
+// orderYen が 0 以下（受注金額が未設定）なら横線は出しません。
+func (s *Server) newLineChart(r *http.Request, points []report.MonthPoint, orderYen int64) lineChart {
 	c := lineChart{Title: s.T(r, "chart.monthly_cost"), PlotH: linePlotH}
 	if len(points) == 0 {
 		return c
 	}
-	var top int64 = plannedYen
+	top := max(orderYen, 0)
 	for _, p := range points {
 		top = max(top, p.ActualCostYen)
 		c.Unknown = c.Unknown || !p.ActualKnown
@@ -266,10 +276,10 @@ func (s *Server) newLineChart(r *http.Request, points []report.MonthPoint, plann
 	c.Labels = monthLabels(c.Points, maxXLabels)
 	c.SparseLabels = monthLabels(c.Points, sparseXLabels)
 	c.Last = c.Points[len(c.Points)-1]
-	if plannedYen > 0 {
-		c.HasPlan = true
-		c.PlanY = yOf(plannedYen)
-		c.PlanLabel = s.T(r, "chart.plan_line", "yen", calc.FormatYen(plannedYen))
+	if orderYen > 0 {
+		c.HasOrder = true
+		c.OrderY = yOf(orderYen)
+		c.OrderLabel = s.T(r, "chart.order_line", "yen", calc.FormatYen(orderYen))
 	}
 	// 上端が小さいと割った値が重なるので、同じ値の目盛りは1つだけにします。
 	prev := int64(-1)

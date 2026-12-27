@@ -749,10 +749,6 @@ section.danger { border-color: var(--danger-line); }
   border: 1px solid var(--line);
   border-radius: 8px;
 }
-.project-card.over {
-  background: var(--over-bg);
-  border-color: var(--danger);
-}
 .project-card-head { display: grid; gap: 0.15rem; }
 .project-card-head h3 { margin: 0; }
 .project-card-code,
@@ -826,7 +822,7 @@ section.danger { border-color: var(--danger-line); }
 /* ボタンは下端にそろえる。カードの高さが行でそろうため */
 .project-card > .actions { margin-top: auto; }
 
-/* カードの横棒（原価の予算比、工数の予定比）。超過は上限の位置で切れ目を入れ、先を赤にする */
+/* カードの横棒（原価の受注比、工数の予定比）。超過は上限の位置で切れ目を入れ、先を赤にする */
 .meters { display: grid; gap: 0.5rem; }
 .meter-head {
   display: flex;
@@ -841,7 +837,6 @@ section.danger { border-color: var(--danger-line); }
 .meter-fill { fill: var(--series-1); }
 .meter-fill.over { fill: var(--danger); }
 .meter-gap { fill: var(--paper); }
-.project-card.over .meter-gap { fill: var(--over-bg); }
 
 /* グラフ共通。文字は文字の色、棒と線だけが系列の色を持つ */
 .chart {
@@ -869,7 +864,7 @@ section.danger { border-color: var(--danger-line); }
 .swatch.series-1, .line-key.series-1 { background: var(--series-1); }
 .swatch.series-2 { background: var(--series-2); }
 .swatch.series-3 { background: var(--series-3); }
-.line-key.plan { background: var(--muted); }
+.line-key.order { background: var(--muted); }
 .chart svg { display: block; overflow: visible; }
 .chart text { fill: var(--ink); font-size: 13px; }
 .chart text.tick { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -909,8 +904,8 @@ section.danger { border-color: var(--danger-line); }
   stroke-linejoin: round;
   stroke-linecap: round;
 }
-.line-chart .plan { stroke: var(--muted); stroke-width: 1.5; }
-.line-chart text.plan-label { fill: var(--muted); font-size: 12px; }
+.line-chart .order { stroke: var(--muted); stroke-width: 1.5; }
+.line-chart text.order-label { fill: var(--muted); font-size: 12px; }
 .line-chart text.end-label { font-weight: 600; }
 .line-chart .point .dot { stroke: var(--paper); stroke-width: 2; }
 .line-chart .point:focus { outline: none; }

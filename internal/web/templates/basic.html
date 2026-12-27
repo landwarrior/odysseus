@@ -68,7 +68,7 @@
   {{if .Rows}}
   <ul class="project-cards">
     {{range .Rows}}
-    <li class="project-card{{if .OverBudget}} over{{end}}">
+    <li class="project-card">
       <div class="project-card-head">
         <span class="project-card-code">{{.Project.Code}}</span>
         <h3>{{.Project.Name}}</h3>
@@ -111,7 +111,6 @@
     {{end}}
   </ul>
   <p class="note">{{t "home.unset_note"}}</p>
-  <p class="note">{{t "home.over_note"}}</p>
   {{end}}
   {{if and (not .Me.IsAdmin) .Assigned}}
   <h2>{{t "home.assigned"}}</h2>
