@@ -757,18 +757,58 @@ section.danger { border-color: var(--danger-line); }
 .project-card-head h3 { margin: 0; }
 .project-card-code,
 .project-card-period { color: var(--muted); font-size: 0.85rem; }
-.project-card-figures {
+.project-card-figures,
+.card-figures {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
   gap: 0.5rem 1rem;
   margin: 0;
 }
-.project-card-figures dt { color: var(--muted); font-size: 0.8rem; }
-.project-card-figures dd {
+:is(.project-card-figures, .card-figures) dt { color: var(--muted); font-size: 0.8rem; }
+:is(.project-card-figures, .card-figures) dd {
   margin: 0;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* 工程名や役割名のような文字の値は折り返す */
+.card-figures .text dd { white-space: normal; }
+/* カードの中は2列を基本にし、工程とタスクは3列（見積・実績・差分 / 予算・予定原価・実績原価）にそろえる */
+.card-figures { grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); }
+.card-figures.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.card-figures.cols-3 dt { font-size: 0.75rem; }
+/* 名前が折り返して行の高さが変わっても、同じ行の値は下端でそろえる */
+.card-figures > div { display: flex; flex-direction: column; justify-content: space-between; gap: 0.1rem; }
+/* 3列は幅が狭いので、「※」などの印は値の直後に小さく付ける */
+.value-mark { margin-left: 0.15em; font-size: 0.75em; }
+
+/* 予実の画面の工程・タスク・人材。表だと狭い画面で列が読めないので、1件1枚のカードにする */
+.card-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  gap: 1rem;
+  margin: 1rem 0;
+  padding: 0;
+  list-style: none;
+}
+.card-list.compact { grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); }
+.data-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.9rem 1rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.data-card.over {
+  background: var(--over-bg);
+  border-color: var(--danger);
+}
+.data-card-head { display: grid; gap: 0.15rem; }
+.data-card-head h3 { margin: 0; }
+.data-card-sub { color: var(--muted); font-size: 0.85rem; }
+.data-card-flags { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; }
+.data-card-flags .flag { color: var(--danger); font-size: 0.85rem; font-weight: 600; }
 /* ボタンは下端にそろえる。カードの高さが行でそろうため */
 .project-card > .actions { margin-top: auto; }
 
