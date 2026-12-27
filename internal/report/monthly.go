@@ -22,7 +22,8 @@ const maxMonths = 60
 // 各月は BuildWithContext と同じ計算で、その月末までの請負の実績と、その月末（asOf より後なら asOf）までの準委任を数えます。
 // 最後の月は BuildWithContext(b, peers, asOf) そのものなので、予実の実績原価と必ず一致します。
 // 期間は案件の開始月から asOf の月までです。案件が asOf より前に終わっていれば、終了月までです。
-// どちらの場合も、それより後の日付の実績があれば、その月まで延ばします（未来日の実績も予実の実績原価には入るため）。
+// どちらの場合も、原価が載る最後の月まで延ばします。それより後の日付の請負の実績（未来日も予実の実績原価には入る）と、
+// 案件の終了後も続く準委任のアサイン（asOf の月まで）です。最後の月の累計に、それより後の月の原価が混ざらないようにするためです。
 // 開始日が無いときは、最初の実績かアサインの開始の月からです。始まりが分からなければ nil です。
 // peers と asOf の意味は BuildWithContext と同じです。
 func MonthlyActual(b store.Bundle, peers []store.Bundle, asOf time.Time) []MonthPoint {
@@ -37,9 +38,13 @@ func MonthlyActual(b store.Bundle, peers []store.Bundle, asOf time.Time) []Month
 		}
 		lastEntry = max(lastEntry, e.WorkDate)
 	}
+	lastMonthly := ""
 	for _, a := range b.Assignments {
 		if a.StartDate != "" && (earliest == "" || a.StartDate < earliest) {
 			earliest = a.StartDate
+		}
+		if a.RateKind == store.RateKindMonthly && a.EndDate != "" {
+			lastMonthly = max(lastMonthly, min(a.EndDate, asOfDate))
 		}
 	}
 	start := b.Project.StartDate
@@ -50,7 +55,7 @@ func MonthlyActual(b store.Bundle, peers []store.Bundle, asOf time.Time) []Month
 	if b.Project.EndDate != "" && b.Project.EndDate < asOfDate {
 		end = b.Project.EndDate
 	}
-	end = max(end, lastEntry)
+	end = max(end, lastEntry, lastMonthly)
 	months := calc.CalendarMonths(start, end)
 	if len(months) == 0 {
 		return nil

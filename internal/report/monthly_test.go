@@ -103,6 +103,39 @@ func TestMonthlyActualIncludesFutureEntries(t *testing.T) {
 	}
 }
 
+// TestMonthlyActualExtendsPastProjectEndForMonthly は、案件の終了後も準委任が続くとき、
+// 推移がその準委任の終わりの月まで延び、終了月の点にそれより後の月の原価が入らないことを確かめます。
+func TestMonthlyActualExtendsPastProjectEndForMonthly(t *testing.T) {
+	order := int64(5000000)
+	b := store.Bundle{
+		Project: store.Project{ID: "p", StartDate: "2026-04-01", EndDate: "2026-06-30", Status: "active", OrderAmount: &order},
+		Lines:   []store.ProcessLine{{ID: "l", ProcessName: "製造"}},
+		Assignments: []store.Assignment{{
+			ID: "a", ProjectID: "p", ProjectProcessID: "l", PersonID: "h", RoleID: "se",
+			StartDate: "2026-04-01", EndDate: "2026-09-30", RateKind: store.RateKindMonthly,
+		}},
+		Rates: []store.Rate{{PersonID: "h", RoleID: "se", FromDate: "2026-01-01", MonthlyYen: store.Yen(100000)}},
+	}
+	asOf := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	got := MonthlyActual(b, []store.Bundle{b}, asOf)
+	var costs []int64
+	for _, p := range got {
+		costs = append(costs, p.ActualCostYen)
+	}
+	want := []int64{100000, 200000, 300000, 400000, 500000, 600000}
+	if len(costs) != len(want) || got[len(got)-1].Month != "2026-09" {
+		t.Fatalf("months = %+v", got)
+	}
+	for i := range want {
+		if costs[i] != want[i] {
+			t.Fatalf("costs = %v, want %v", costs, want)
+		}
+	}
+	if total := Build(b, asOf).ActualCostYen; costs[len(costs)-1] != total {
+		t.Fatalf("last month %d, report %d", costs[len(costs)-1], total)
+	}
+}
+
 // TestMonthlyActualWithoutStart は、開始の手がかりが無い案件では推移を出さないことを確かめます。
 func TestMonthlyActualWithoutStart(t *testing.T) {
 	b := store.Bundle{Project: store.Project{ID: "p", Status: "active"}}
