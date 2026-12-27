@@ -13,7 +13,7 @@ import (
 // 色は CSS のクラスで付け、ライトとダークで切り替えます。
 
 // meterView は値を上限と比べる横棒1本です。FillPct と LimitPct は棒全体に対する % です。
-// 上限を超えたときは値の位置を右端にし、上限の位置に縦線を引きます。
+// 上限を超えたときは値の位置を右端にし、上限の位置に切れ目を入れます（切れ目より先が超過分）。
 // HasLimit が偽（上限が 0 以下）のときは棒を出しません。
 type meterView struct {
 	Label    string
@@ -138,9 +138,10 @@ func newBarChart(title string, series []barSeries, names, flags []string, values
 	c.PlotH = y
 	c.AxisY = y + barAxisPad - 4
 	c.Height = y + barAxisPad
+	// 中ほどの目盛りは、割り切れない上端（2.5 人日など）でも文字と位置が合うよう、切り捨てた値の位置に置きます。
 	c.Ticks = []chartTick{
 		{Pct: 0, Label: format(0), Anchor: "start"},
-		{Pct: 50, Label: format(scale / 2), Anchor: "middle"},
+		{Pct: pctOf(scale/2, scale), Label: format(scale / 2), Anchor: "middle"},
 		{Pct: 100, Label: format(scale), Anchor: "end"},
 	}
 	return c
@@ -199,7 +200,7 @@ type yTick struct {
 	Label string
 }
 
-// lineChart は実績原価の累計の推移です。予算は横線で重ねます。
+// lineChart は実績原価の累計の推移です。予定原価は横線で重ねます。
 // Path は折れ線の SVG パスで、横は 0〜1000 の viewBox、縦は px です。
 // Labels と SparseLabels は横軸に出す月です。多いと重なるので間引きます。
 // 広い画面では Labels、狭い画面では SparseLabels を出します（CSS で切り替え）。
@@ -270,8 +271,14 @@ func (s *Server) newLineChart(r *http.Request, points []report.MonthPoint, plann
 		c.PlanY = yOf(plannedYen)
 		c.PlanLabel = s.T(r, "chart.plan_line", "yen", calc.FormatYen(plannedYen))
 	}
+	// 上端が小さいと割った値が重なるので、同じ値の目盛りは1つだけにします。
+	prev := int64(-1)
 	for i := 0; i <= 4; i++ {
 		v := scale * int64(i) / 4
+		if v == prev {
+			continue
+		}
+		prev = v
 		c.YTicks = append(c.YTicks, yTick{Y: yOf(v), Label: calc.FormatYen(v)})
 	}
 	return c

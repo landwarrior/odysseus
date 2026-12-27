@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 
 	"odysseus/internal/report"
@@ -85,5 +86,25 @@ func TestHomeMetersCompareCostWithPlan(t *testing.T) {
 	cost := srv.homeMeters(r, rep)[0]
 	if cost.Over || cost.Value != "50%" || cost.Label != "原価（予定比）" {
 		t.Fatalf("cost meter = %+v", cost)
+	}
+}
+
+// TestChartTicksStayConsistent は、目盛りの文字と位置が合い、同じ値の目盛りが重ならないことを確かめます。
+func TestChartTicksStayConsistent(t *testing.T) {
+	c := newBarChart("t", []barSeries{{Label: "a", Class: "series-1"}}, []string{"x"}, []string{""}, [][]int64{{21}},
+		func(n int64) string { return strconv.FormatInt(n, 10) })
+	if mid := c.Ticks[1]; mid.Label != "12" || mid.Pct != 48 {
+		t.Fatalf("middle tick of scale 25 = %+v", mid)
+	}
+
+	srv, _ := newSessionTestApp(t)
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	line := srv.newLineChart(r, []report.MonthPoint{{Month: "2026-04", ActualKnown: true}}, 0)
+	seen := map[string]bool{}
+	for _, tick := range line.YTicks {
+		if seen[tick.Label] {
+			t.Fatalf("duplicate y tick %q in %+v", tick.Label, line.YTicks)
+		}
+		seen[tick.Label] = true
 	}
 }

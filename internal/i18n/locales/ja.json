@@ -112,7 +112,7 @@
   "forecast.actual_hours": "実績（時間）",
   "forecast.derived_budget_note": "予算を空にした工程は、請負アサインの予定原価を予算として表示しています。準委任の原価は工程ではなく案件合計に載せます。",
   "forecast.diff": "差分",
-  "forecast.monthly_note": "準委任の予定・実績原価は人×月の月額を、受注金額がある参画案件へ受注金額比で按分した額です。工程表には含めません。",
+  "forecast.monthly_note": "準委任の予定・実績原価は人×月の月額を、受注金額がある参画案件へ受注金額比で按分した額です。工程ごとのグラフとカードには含めません。",
   "forecast.period": "期間",
   "forecast.process_note": "赤いカードは予算超過、または実績工数が工程の予定を超えています。",
   "forecast.recalc": "現在の単価で予定原価を再計算",
