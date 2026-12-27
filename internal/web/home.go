@@ -19,10 +19,12 @@ type homePage struct {
 
 // homeRow は進行中案件1件と、その予実です。
 // OverBudget が真のときは、どれかの工程で予算を超えています。
+// Meters は原価（予算比）と工数（予定比）の横棒です。
 type homeRow struct {
 	Project    store.Project
 	Report     report.Report
 	OverBudget bool
+	Meters     []meterView
 }
 
 // handleHome は管理者に進行中案件すべての予実、責任者に担当案件の予実、
@@ -83,6 +85,7 @@ func (s *Server) appendHomeRows(r *http.Request, page *homePage, bundles []store
 		rep := report.BuildWithContext(bundle, peers, time.Time{})
 		page.Rows = append(page.Rows, homeRow{
 			Project: bundle.Project, Report: rep, OverBudget: reportOverBudget(rep),
+			Meters: s.homeMeters(r, rep),
 		})
 	}
 	return nil

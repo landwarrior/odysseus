@@ -145,82 +145,87 @@
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <button type="submit" class="primary">{{t "forecast.recalc"}}</button>
   </form>
+  {{template "line_chart" .Trend}}
+  <script src="/static/charts.js"></script>
   <h2>{{t "schedule.col_process"}}</h2>
   <p class="note">{{t "forecast.process_note"}}</p>
-  <div class="table-wrap">
-    <table>
-      <thead>
-        <tr>
-          <th>{{t "schedule.col_process"}}</th><th>{{t "forecast.period"}}</th><th>{{t "projects.task_estimate"}}</th><th>{{t "report.actual_pdays"}}</th><th>{{t "forecast.diff"}}</th><th>{{t "projects.budget"}}</th><th>{{t "report.planned_cost"}}</th><th>{{t "report.actual_cost"}}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {{range .Report.Processes}}
-        <tr {{if or .OverBudget .OverPlan}}class="over"{{end}}>
-          <td>{{.Name}}</td>
-          <td>{{t "common.range" "from" (day .StartDate) "to" (day .EndDate)}}</td>
-          <td class="num">{{pdays .PlannedMinutes}}</td>
-          <td class="num">{{pdays .ActualMinutes}}</td>
-          <td class="num">{{pdays (sub .PlannedMinutes .ActualMinutes)}}</td>
-          <td class="num">{{yen .BudgetYen}}{{if .BudgetFromAssignments}} *{{end}}</td>
-          <td class="num">{{yen .PlannedCostYen}}</td>
-          <td class="num">{{yen .ActualCostYen}}{{if .UnsetMinutes}} ※{{end}}</td>
-        </tr>
-        {{end}}
-      </tbody>
-    </table>
+  {{if .Report.Processes}}
+  <div class="chart-pair">
+    {{template "bar_chart" .CostChart}}
+    {{template "bar_chart" .EffortChart}}
   </div>
+  {{end}}
+  <ul class="card-list">
+    {{range .Report.Processes}}
+    <li class="data-card{{if or .OverBudget .OverPlan}} over{{end}}">
+      <div class="data-card-head">
+        <h3>{{.Name}}</h3>
+        <span class="data-card-sub">{{t "common.range" "from" (day .StartDate) "to" (day .EndDate)}}</span>
+        {{if or .OverBudget .OverPlan}}
+        <span class="data-card-flags">
+          {{if .OverBudget}}<span class="flag">{{t "chart.over_budget"}}</span>{{end}}
+          {{if .OverPlan}}<span class="flag">{{t "chart.over_plan"}}</span>{{end}}
+        </span>
+        {{end}}
+      </div>
+      <dl class="card-figures cols-3">
+        <div><dt>{{t "projects.task_estimate"}}</dt><dd>{{pdays .PlannedMinutes}}</dd></div>
+        <div><dt>{{t "report.actual_pdays"}}</dt><dd>{{pdays .ActualMinutes}}</dd></div>
+        <div><dt>{{t "forecast.diff"}}</dt><dd>{{pdays (sub .PlannedMinutes .ActualMinutes)}}</dd></div>
+        <div><dt>{{t "projects.budget"}}</dt><dd>{{yen .BudgetYen}}{{if .BudgetFromAssignments}}<span class="value-mark">*</span>{{end}}</dd></div>
+        <div><dt>{{t "report.planned_cost"}}</dt><dd>{{yen .PlannedCostYen}}</dd></div>
+        <div><dt>{{t "report.actual_cost"}}</dt><dd>{{yen .ActualCostYen}}{{if .UnsetMinutes}}<span class="value-mark">※</span>{{end}}</dd></div>
+      </dl>
+    </li>
+    {{end}}
+  </ul>
   {{if .Report.Tasks}}
   <h2>{{t "schedule.col_task"}}</h2>
   <p class="note">{{t "forecast.task_note"}}</p>
-  <div class="table-wrap">
-    <table>
-      <thead>
-        <tr>
-          <th>{{t "schedule.col_process"}}</th><th>{{t "schedule.col_task"}}</th><th>{{t "projects.task_estimate"}}</th><th>{{t "report.actual_pdays"}}</th><th>{{t "forecast.diff"}}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {{range .Report.Tasks}}
-        <tr {{if .OverPlan}}class="over"{{end}}>
-          <td>{{.ProcessName}}</td>
-          <td>{{.Name}}</td>
-          <td class="num">{{pdays .PlannedMinutes}}</td>
-          <td class="num">{{pdays .ActualMinutes}}</td>
-          <td class="num">{{pdays (sub .PlannedMinutes .ActualMinutes)}}</td>
-        </tr>
-        {{end}}
-      </tbody>
-    </table>
-  </div>
+  {{range .TaskGroups}}
+  <section class="task-group">
+    <h3 class="task-group-title">{{.ProcessName}}</h3>
+    <ul class="card-list compact">
+      {{range .Tasks}}
+      <li class="data-card{{if .OverPlan}} over{{end}}">
+        <div class="data-card-head">
+          <h4>{{.Name}}</h4>
+          {{if .OverPlan}}<span class="data-card-flags"><span class="flag">{{t "chart.over_plan"}}</span></span>{{end}}
+        </div>
+        <dl class="card-figures cols-3">
+          <div><dt>{{t "projects.task_estimate"}}</dt><dd>{{pdays .PlannedMinutes}}</dd></div>
+          <div><dt>{{t "report.actual_pdays"}}</dt><dd>{{pdays .ActualMinutes}}</dd></div>
+          <div><dt>{{t "forecast.diff"}}</dt><dd>{{pdays (sub .PlannedMinutes .ActualMinutes)}}</dd></div>
+        </dl>
+      </li>
+      {{end}}
+    </ul>
+  </section>
+  {{end}}
   {{end}}
   <h2>{{t "people.title"}}</h2>
   {{if not .Report.People}}<p>{{t "assign.none"}}</p>{{end}}
   {{if .Report.People}}
-  <div class="table-wrap">
-    <table>
-      <thead>
-        <tr>
-          <th>{{t "schedule.col_process"}}</th><th>{{t "assign.person"}}</th><th>{{t "people.role"}}</th><th>{{t "assign.rate"}}</th><th>{{t "forecast.period"}}</th><th>{{t "forecast.actual_hours"}}</th><th>{{t "report.planned_cost"}}</th><th>{{t "report.actual_cost"}}</th><th>{{t "report.remaining_cost"}}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {{range .Report.People}}
-        <tr>
-          <td>{{if .ProcessNames}}{{join .ProcessNames}}{{else}}{{.ProcessName}}{{end}}</td>
-          <td>{{.PersonCode}} {{.PersonName}}</td>
-          <td>{{if .RoleNames}}{{join .RoleNames}}{{else}}{{.RoleName}}{{end}}</td>
-          <td>{{rateKind .RateKind}}</td>
-          <td>{{t "common.range" "from" .StartDate "to" .EndDate}}</td>
-          <td class="num">{{hours .ActualMinutes}}</td>
-          <td class="num">{{yen .PlannedCostYen}}</td>
-          <td class="num">{{yen .ActualCostYen}}{{if .UnsetMinutes}} ※{{end}}</td>
-          <td class="num">{{yen .RemainingCostYen}}</td>
-        </tr>
-        {{end}}
-      </tbody>
-    </table>
-  </div>
+  <ul class="card-list">
+    {{range .Report.People}}
+    <li class="data-card">
+      <div class="data-card-head">
+        <span class="data-card-sub">{{.PersonCode}}</span>
+        <h3>{{.PersonName}}</h3>
+        <span class="data-card-sub">{{t "common.range" "from" (day .StartDate) "to" (day .EndDate)}}</span>
+      </div>
+      <dl class="card-figures">
+        <div class="text wide"><dt>{{t "schedule.col_process"}}</dt><dd>{{if .ProcessNames}}{{join .ProcessNames}}{{else}}{{.ProcessName}}{{end}}</dd></div>
+        <div class="text"><dt>{{t "people.role"}}</dt><dd>{{if .RoleNames}}{{join .RoleNames}}{{else}}{{.RoleName}}{{end}}</dd></div>
+        <div class="text"><dt>{{t "assign.rate"}}</dt><dd>{{rateKind .RateKind}}</dd></div>
+        <div><dt>{{t "forecast.actual_hours"}}</dt><dd>{{hours .ActualMinutes}}</dd></div>
+        <div><dt>{{t "report.planned_cost"}}</dt><dd>{{yen .PlannedCostYen}}</dd></div>
+        <div><dt>{{t "report.actual_cost"}}</dt><dd>{{yen .ActualCostYen}}{{if .UnsetMinutes}} ※{{end}}</dd></div>
+        <div><dt>{{t "report.remaining_cost"}}</dt><dd>{{yen .RemainingCostYen}}</dd></div>
+      </dl>
+    </li>
+    {{end}}
+  </ul>
   {{end}}
 </main>
 {{template "foot" .}}
