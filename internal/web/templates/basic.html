@@ -91,7 +91,8 @@
     </li>
     {{end}}
   </ul>
-  <p class="note">{{t "home.cards_note"}}</p>
+  {{if .AnyUnset}}<p class="note">{{t "home.unset_note"}}</p>{{end}}
+  {{if .AnyOver}}<p class="note">{{t "home.over_note"}}</p>{{end}}
   {{end}}
   {{if and (not .Me.IsAdmin) .Assigned}}
   <h2>{{t "home.assigned"}}</h2>
