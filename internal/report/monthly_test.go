@@ -156,6 +156,39 @@ func TestMonthlyActualIgnoresMonthlyNotStarted(t *testing.T) {
 	}
 }
 
+// TestMonthlyActualKeepsMonthlyStartingLaterInAsOfMonth は、asOf より後でも同じ月に始まる準委任の原価が
+// その月の点に載り、終わった案件の終了月にまとめて載らないことを確かめます。
+// 準委任は暦月単位で計上するので、ほかの準委任が asOf までに始まっていれば、asOf の月はまるごと実績になります。
+func TestMonthlyActualKeepsMonthlyStartingLaterInAsOfMonth(t *testing.T) {
+	order := int64(5000000)
+	b := store.Bundle{
+		Project: store.Project{ID: "p", StartDate: "2026-04-01", EndDate: "2026-06-30", Status: "active", OrderAmount: &order},
+		Lines:   []store.ProcessLine{{ID: "l", ProcessName: "製造"}},
+		Assignments: []store.Assignment{
+			{ID: "a1", ProjectID: "p", ProjectProcessID: "l", PersonID: "h1", RoleID: "se",
+				StartDate: "2026-04-01", EndDate: "2026-06-30", RateKind: store.RateKindMonthly},
+			{ID: "a2", ProjectID: "p", ProjectProcessID: "l", PersonID: "h2", RoleID: "se",
+				StartDate: "2026-12-20", EndDate: "2027-01-31", RateKind: store.RateKindMonthly},
+		},
+		Rates: []store.Rate{
+			{PersonID: "h1", RoleID: "se", FromDate: "2026-01-01", MonthlyYen: store.Yen(100000)},
+			{PersonID: "h2", RoleID: "se", FromDate: "2026-01-01", MonthlyYen: store.Yen(50000)},
+		},
+	}
+	asOf := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	got := MonthlyActual(b, []store.Bundle{b}, asOf)
+	total := Build(b, asOf).ActualCostYen
+	last := got[len(got)-1]
+	if total != 350000 || last.Month != "2026-12" || last.ActualCostYen != total {
+		t.Fatalf("total %d, months %+v", total, got)
+	}
+	for _, p := range got {
+		if p.Month == "2026-06" && p.ActualCostYen != 300000 {
+			t.Fatalf("2026-06 should hold only April-June: %+v", got)
+		}
+	}
+}
+
 // TestMonthlyActualWithoutStart は、開始の手がかりが無い案件では推移を出さないことを確かめます。
 func TestMonthlyActualWithoutStart(t *testing.T) {
 	b := store.Bundle{Project: store.Project{ID: "p", Status: "active"}}
