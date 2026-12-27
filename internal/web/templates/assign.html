@@ -141,10 +141,6 @@
     <div><span>{{t "report.planned_effort"}}</span><strong>{{t "report.effort_value" "pdays" (pdays .Report.PlannedMinutes) "hours" (hours .Report.PlannedMinutes)}}</strong></div>
     <div><span>{{t "report.actual_effort"}}</span><strong>{{t "report.effort_value" "pdays" (pdays .Report.ActualMinutes) "hours" (hours .Report.ActualMinutes)}}</strong></div>
   </div>
-  <form method="post" action="/projects/{{.Project.ID}}/recalc">
-    <input type="hidden" name="csrf" value="{{.CSRF}}">
-    <button type="submit" class="primary">{{t "forecast.recalc"}}</button>
-  </form>
   {{template "line_chart" .Trend}}
   <script src="/static/charts.js"></script>
   <h2>{{t "schedule.col_process"}}</h2>
