@@ -18,13 +18,11 @@ type homePage struct {
 }
 
 // homeRow は進行中案件1件と、その予実です。
-// OverPlan が真のときは、案件全体の実績原価が予定原価を超えています。原価の横棒と同じ基準です。
-// Meters は原価（予定比）と工数（予定比）の横棒です。
+// Meters は原価（予定比）と工数（予定比）の横棒です。超過は横棒の赤で示し、カードの色は変えません。
 type homeRow struct {
-	Project  store.Project
-	Report   report.Report
-	OverPlan bool
-	Meters   []meterView
+	Project store.Project
+	Report  report.Report
+	Meters  []meterView
 }
 
 // handleHome は管理者に進行中案件すべての予実、責任者に担当案件の予実、
@@ -83,14 +81,7 @@ func (s *Server) appendHomeRows(r *http.Request, page *homePage, bundles []store
 	}
 	for _, bundle := range bundles {
 		rep := report.BuildWithContext(bundle, peers, time.Time{})
-		page.Rows = append(page.Rows, s.newHomeRow(r, bundle.Project, rep))
+		page.Rows = append(page.Rows, homeRow{Project: bundle.Project, Report: rep, Meters: s.homeMeters(r, rep)})
 	}
 	return nil
-}
-
-// newHomeRow は project の予実 rep からホームのカード1枚を作ります。文言は r の利用者の言語です。
-// 赤いカードの判定は原価の横棒の超過と同じにし、カードと横棒が食い違わないようにします。
-func (s *Server) newHomeRow(r *http.Request, project store.Project, rep report.Report) homeRow {
-	meters := s.homeMeters(r, rep)
-	return homeRow{Project: project, Report: rep, OverPlan: meters[0].Over, Meters: meters}
 }
