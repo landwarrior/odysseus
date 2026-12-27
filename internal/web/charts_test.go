@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"odysseus/internal/report"
+	"odysseus/internal/store"
 )
 
 // TestNewMeter は、横棒の割合・超過・上限なしの扱いを確かめます。
@@ -86,6 +87,34 @@ func TestHomeMetersCompareCostWithPlan(t *testing.T) {
 	cost := srv.homeMeters(r, rep)[0]
 	if cost.Over || cost.Value != "50%" || cost.Label != "原価（予定比）" {
 		t.Fatalf("cost meter = %+v", cost)
+	}
+}
+
+// TestHomeRowOverFollowsCostMeter は、赤いカードの判定が原価の横棒の超過と同じになることを確かめます。
+// 工程の予算超過があっても案件全体で予定原価に収まれば赤くせず、準委任で予定原価を超えれば工程に超過がなくても赤くします。
+func TestHomeRowOverFollowsCostMeter(t *testing.T) {
+	srv, _ := newSessionTestApp(t)
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	cases := []struct {
+		name string
+		rep  report.Report
+		want bool
+	}{
+		{"process over, total within plan", report.Report{
+			PlannedCostYen: 2000, ActualCostYen: 1500,
+			Processes: []report.ProcessRow{{Name: "設計", BudgetYen: 500, ActualCostYen: 800, ActualMinutes: 60, OverBudget: true}},
+		}, false},
+		{"no process over, total over plan", report.Report{
+			PlannedCostYen: 2000, ActualCostYen: 2500,
+			Processes: []report.ProcessRow{{Name: "設計", BudgetYen: 1000, ActualCostYen: 500, ActualMinutes: 60}},
+		}, true},
+		{"no plan", report.Report{ActualCostYen: 100}, false},
+	}
+	for _, c := range cases {
+		row := srv.newHomeRow(r, store.Project{}, c.rep)
+		if row.OverPlan != c.want || row.OverPlan != row.Meters[0].Over {
+			t.Errorf("%s: OverPlan = %v, meter over = %v, want %v", c.name, row.OverPlan, row.Meters[0].Over, c.want)
+		}
 	}
 }
 

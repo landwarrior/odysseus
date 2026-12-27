@@ -45,7 +45,7 @@ func (s *Server) newMeter(r *http.Request, label string, value, limit int64) met
 	return m
 }
 
-// homeMeters はホームのカードに出す、原価と工数の2本です。
+// homeMeters はホームのカードに出す、原価と工数の2本です。先頭が原価で、赤いカードの判定にも使います。
 func (s *Server) homeMeters(r *http.Request, rep report.Report) []meterView {
 	return []meterView{
 		// 予算（工程予算の合計）は準委任を含まないので、準委任を含む実績原価とは予定原価で比べます。

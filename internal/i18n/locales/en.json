@@ -142,7 +142,7 @@
   "home.new_project": "New project",
   "home.no_active": "There are no active projects.",
   "home.no_assigned": "You are not assigned to any project.",
-  "home.over_note": "Red cards are projects with a phase over budget.",
+  "home.over_note": "Red cards are projects whose actual cost exceeds the planned cost. Check the budget of each phase on the plan vs. actual page.",
   "home.period": "{start} – {end}",
   "home.title": "Home",
   "home.unset_note": "Projects with “※” after the actual cost have time with no rate set; that time is not included in the amount.",

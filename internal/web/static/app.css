@@ -826,7 +826,7 @@ section.danger { border-color: var(--danger-line); }
 /* ボタンは下端にそろえる。カードの高さが行でそろうため */
 .project-card > .actions { margin-top: auto; }
 
-/* カードの横棒（原価の予算比、工数の予定比）。超過は上限の位置で切れ目を入れ、先を赤にする */
+/* カードの横棒（原価の予定比、工数の予定比）。超過は上限の位置で切れ目を入れ、先を赤にする */
 .meters { display: grid; gap: 0.5rem; }
 .meter-head {
   display: flex;

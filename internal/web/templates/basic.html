@@ -68,7 +68,7 @@
   {{if .Rows}}
   <ul class="project-cards">
     {{range .Rows}}
-    <li class="project-card{{if .OverBudget}} over{{end}}">
+    <li class="project-card{{if .OverPlan}} over{{end}}">
       <div class="project-card-head">
         <span class="project-card-code">{{.Project.Code}}</span>
         <h3>{{.Project.Name}}</h3>
