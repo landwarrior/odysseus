@@ -5,15 +5,17 @@
   <ul class="chart-legend">
     {{range .Series}}<li><span class="swatch {{.Class}}"></span>{{.Label}}</li>{{end}}
   </ul>
-  <svg class="bar-chart" width="100%" height="{{.Height}}" role="img" aria-label="{{.Title}}">
+  <svg class="bar-chart" width="100%" height="{{.Height}}" role="group" aria-label="{{.Title}}">
     {{range .Ticks}}<line class="grid" x1="{{pct .Pct}}" x2="{{pct .Pct}}" y1="0" y2="{{$.PlotH}}"></line>{{end}}
     {{range .Rows}}
     <text class="row-name" x="0" y="{{.NameY}}">{{.Name}}{{if .Flag}}<tspan class="flag" dx="8">{{.Flag}}</tspan>{{end}}</text>
     {{range .Bars}}
-    <g class="bar {{.Class}}">
-      <title>{{.Title}}</title>
-      <rect x="0" y="{{.Y}}" width="{{pct .Pct}}" height="10" rx="4"></rect>
-      {{if gt .Pct 0.0}}<rect x="0" y="{{.Y}}" width="4" height="10"></rect>{{end}}
+    <g class="bar {{.Class}}" tabindex="0" data-tip-value="{{.TipValue}}" data-tip-label="{{.TipLabel}}" data-tip-series="{{.Class}}" aria-label="{{.TipLabel}} {{.TipValue}}">
+      {{/* 当たり判定は棒の帯を横いっぱいに取る。短い棒や 0 の棒でもツールチップを出すため */}}
+      <rect class="hit" x="0" y="{{.Y}}" width="100%" height="12"></rect>
+      <rect class="fill" x="0" y="{{.Y}}" width="{{pct .Pct}}" height="10" rx="4"></rect>
+      {{/* 根元（0 の側）は角を丸めないので、四角を重ねる */}}
+      {{if gt .Pct 0.0}}<rect class="cap" x="0" y="{{.Y}}" width="4" height="10"></rect>{{end}}
     </g>
     {{end}}
     {{end}}
@@ -35,17 +37,16 @@
     <svg class="y-axis" width="100%" height="{{.PlotH}}" aria-hidden="true">
       {{range .YTicks}}<text class="tick" x="100%" dx="-8" y="{{num .Y}}" dy="4" text-anchor="end">{{.Label}}</text>{{end}}
     </svg>
-    <svg class="plot" width="100%" height="{{.PlotH}}" role="img" aria-label="{{.Title}}">
+    <svg class="plot" width="100%" height="{{.PlotH}}" role="group" aria-label="{{.Title}}">
       <svg width="100%" height="{{.PlotH}}" viewBox="0 0 1000 {{.PlotH}}" preserveAspectRatio="none">
         {{range .YTicks}}<line class="grid" x1="0" x2="1000" y1="{{num .Y}}" y2="{{num .Y}}" vector-effect="non-scaling-stroke"></line>{{end}}
         {{if .HasBudget}}<line class="budget" x1="0" x2="1000" y1="{{num .BudgetY}}" y2="{{num .BudgetY}}" vector-effect="non-scaling-stroke"></line>{{end}}
         <path class="trend series-1" d="{{.Path}}" vector-effect="non-scaling-stroke"></path>
+        <line class="crosshair" x1="0" x2="0" y1="0" y2="{{.PlotH}}" vector-effect="non-scaling-stroke"></line>
       </svg>
       {{if .HasBudget}}<text class="budget-label" x="0" dx="4" y="{{num .BudgetY}}" dy="-6">{{.BudgetLabel}}</text>{{end}}
       {{range .Points}}
-      <g class="point series-1">
-        <title>{{.Title}}</title>
-        <circle class="hit" cx="{{pct .XPct}}" cy="{{num .Y}}" r="12"></circle>
+      <g class="point series-1" tabindex="0" data-x="{{num .X}}" data-tip-value="{{.Value}}" data-tip-label="{{.Month}}" data-tip-series="series-1" aria-label="{{.Month}} {{.Value}}">
         <circle class="dot" cx="{{pct .XPct}}" cy="{{num .Y}}" r="4"></circle>
       </g>
       {{end}}

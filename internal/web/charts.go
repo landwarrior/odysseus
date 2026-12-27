@@ -59,12 +59,14 @@ type barSeries struct {
 	Class string
 }
 
-// barMark は横棒1本です。Y は棒の上端（px）、Pct は幅（%）、Title はホバーで出す説明です。
+// barMark は横棒1本です。Y は棒の上端（px）、Pct は幅（%）です。
+// TipValue と TipLabel はツールチップに出す値と名前（工程名と系列名）です。
 type barMark struct {
-	Class string
-	Y     int
-	Pct   float64
-	Title string
+	Class    string
+	Y        int
+	Pct      float64
+	TipValue string
+	TipLabel string
 }
 
 // barRow は工程1つ分の棒の組です。NameY は名前の行の基線（px）です。
@@ -121,10 +123,11 @@ func newBarChart(title string, series []barSeries, names, flags []string, values
 		y += barNameH
 		for j, v := range values[i] {
 			row.Bars = append(row.Bars, barMark{
-				Class: series[j].Class,
-				Y:     y,
-				Pct:   pctOf(v, scale),
-				Title: series[j].Label + " " + format(v),
+				Class:    series[j].Class,
+				Y:        y,
+				Pct:      pctOf(v, scale),
+				TipValue: format(v),
+				TipLabel: name + " · " + series[j].Label,
 			})
 			y += barThick + barGap
 		}
@@ -180,13 +183,13 @@ func flagIf(on bool, label string) string {
 }
 
 // linePoint は折れ線の点1つです。XPct は横位置（%）、X は viewBox 上の横位置、Y は縦位置（px）です。
+// ツールチップには Value を値、Month を名前として出します。
 type linePoint struct {
 	XPct  float64
 	X     float64
 	Y     float64
 	Month string
 	Value string
-	Title string
 }
 
 // yTick は縦軸の目盛り1つです。Y は縦位置（px）です。
@@ -249,7 +252,7 @@ func (s *Server) newLineChart(r *http.Request, points []report.MonthPoint, budge
 		if !p.ActualKnown {
 			value += " ※"
 		}
-		pt := linePoint{XPct: x, X: x * 10, Y: yOf(p.ActualCostYen), Month: p.Month, Value: value, Title: p.Month + " " + value}
+		pt := linePoint{XPct: x, X: x * 10, Y: yOf(p.ActualCostYen), Month: p.Month, Value: value}
 		c.Points = append(c.Points, pt)
 		if i == 0 {
 			c.Path = "M" + num(pt.X) + " " + num(pt.Y)

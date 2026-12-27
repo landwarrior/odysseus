@@ -823,7 +823,10 @@ section.danger { border-color: var(--danger-line); }
 .chart .series-1 { fill: var(--series-1); }
 .chart .series-2 { fill: var(--series-2); }
 .chart .series-3 { fill: var(--series-3); }
-.bar:hover { opacity: 0.8; }
+.bar .hit { fill: transparent; }
+.bar:focus { outline: none; }
+.bar.is-active :is(.fill, .cap) { opacity: 0.75; }
+.bar:focus-visible .fill { stroke: var(--ink); stroke-width: 1.5; }
 .row-name .flag { fill: var(--danger); font-weight: 600; }
 
 /* 予実の画面の工程別グラフ。広い画面では原価と工数を横に並べる */
@@ -855,9 +858,36 @@ section.danger { border-color: var(--danger-line); }
 .line-chart .budget { stroke: var(--muted); stroke-width: 1.5; }
 .line-chart text.budget-label { fill: var(--muted); font-size: 12px; }
 .line-chart text.end-label { font-weight: 600; }
-.line-chart .point .hit { fill: transparent; }
 .line-chart .point .dot { stroke: var(--paper); stroke-width: 2; }
-.line-chart .point:hover .dot { r: 6; }
+.line-chart .point:focus { outline: none; }
+.line-chart .point.is-active .dot { r: 6; }
+.line-chart .point:focus-visible .dot { stroke: var(--ink); }
+.line-chart .crosshair { stroke: var(--muted); stroke-width: 1; visibility: hidden; }
+.line-chart .crosshair.is-active { visibility: visible; }
+
+/* グラフのツールチップ（charts.js）。値を先に太く、名前は系列の色の短い線を添えて後に */
+.chart-tip {
+  position: fixed;
+  z-index: 50;
+  display: grid;
+  gap: 0.15rem;
+  max-width: min(20rem, calc(100vw - 16px));
+  padding: 0.45rem 0.65rem;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px var(--shadow);
+  font-size: 0.85rem;
+  pointer-events: none;
+}
+.chart-tip[hidden] { display: none; }
+.chart-tip-value { font-weight: 700; font-variant-numeric: tabular-nums; }
+.chart-tip-label { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--muted); }
+.chart-tip-key { flex: none; width: 14px; height: 2px; border-radius: 1px; background: var(--muted); }
+.chart-tip-key.series-1 { background: var(--series-1); }
+.chart-tip-key.series-2 { background: var(--series-2); }
+.chart-tip-key.series-3 { background: var(--series-3); }
 .chart-table { margin-top: 0.6rem; }
 .chart-table summary { cursor: pointer; color: var(--accent); font-size: 0.9rem; }
 .assign-list {

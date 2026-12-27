@@ -146,6 +146,7 @@
     <button type="submit" class="primary">{{t "forecast.recalc"}}</button>
   </form>
   {{template "line_chart" .Trend}}
+  <script src="/static/charts.js"></script>
   <h2>{{t "schedule.col_process"}}</h2>
   <p class="note">{{t "forecast.process_note"}}</p>
   {{if .Report.Processes}}
