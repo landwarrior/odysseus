@@ -720,6 +720,47 @@ section.danger { border-color: var(--danger-line); }
 .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 0.75rem; margin: 1rem 0; }
 .summary div { background: var(--paper); border: 1px solid var(--line); padding: 0.65rem 0.75rem; }
 .summary span { display: block; color: var(--muted); font-size: 0.8rem; }
+
+/* ホームの進行中案件。表だと列が多く折り返すので、1案件1枚のカードを並べる */
+.project-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+  gap: 1rem;
+  margin: 1rem 0;
+  padding: 0;
+  list-style: none;
+}
+.project-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.project-card.over {
+  background: var(--over-bg);
+  border-color: var(--danger);
+}
+.project-card-head { display: grid; gap: 0.15rem; }
+.project-card-head h3 { margin: 0; }
+.project-card-code,
+.project-card-period { color: var(--muted); font-size: 0.85rem; }
+.project-card-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: 0.5rem 1rem;
+  margin: 0;
+}
+.project-card-figures dt { color: var(--muted); font-size: 0.8rem; }
+.project-card-figures dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* ボタンは下端にそろえる。カードの高さが行でそろうため */
+.project-card > .actions { margin-top: auto; }
 .assign-list {
   display: grid;
   gap: 0.75rem;

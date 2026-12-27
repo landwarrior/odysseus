@@ -66,49 +66,32 @@
   {{end}}
   {{if not .Rows}}<p>{{t "home.no_active"}}</p>{{end}}
   {{if .Rows}}
-  <div class="table-wrap">
-    <table>
-      <thead>
-        <tr>
-          <th>{{t "project.code"}}</th>
-          <th>{{t "project.name"}}</th>
-          <th>{{t "project.order_amount"}}</th>
-          <th>{{t "report.budget_total"}}</th>
-          <th>{{t "report.planned_cost"}}</th>
-          <th>{{t "report.actual_cost"}}</th>
-          <th>{{t "report.gross_margin"}}</th>
-          <th>{{t "report.planned_pdays"}}</th>
-          <th>{{t "report.actual_pdays"}}</th>
-          <th>{{t "common.start"}}</th>
-          <th>{{t "common.end"}}</th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody>
-        {{range .Rows}}
-        <tr {{if .OverBudget}}class="over"{{end}}>
-          <td>{{.Project.Code}}</td>
-          <td>{{.Project.Name}}</td>
-          <td class="num">{{yenp .Project.OrderAmount}}</td>
-          <td class="num">{{yen .Report.BudgetYen}}</td>
-          <td class="num">{{yen .Report.PlannedCostYen}}</td>
-          <td class="num">{{yen .Report.ActualCostYen}}{{if not .Report.ActualKnown}} ※{{end}}</td>
-          <td class="num">{{yenp .Report.GrossMargin}}</td>
-          <td class="num">{{pdays .Report.PlannedMinutes}}</td>
-          <td class="num">{{pdays .Report.ActualMinutes}}</td>
-          <td>{{day .Project.StartDate}}</td>
-          <td>{{day .Project.EndDate}}</td>
-          <td class="actions">
-            <a class="button" href="/projects/{{.Project.ID}}">{{t "common.edit"}}</a>
-            <a class="button" href="/projects/{{.Project.ID}}/assign">{{t "home.assign"}}</a>
-            <a class="button" href="/projects/{{.Project.ID}}/forecast">{{t "project_actions.forecast"}}</a>
-          </td>
-        </tr>
-        {{end}}
-      </tbody>
-    </table>
-  </div>
-  <p class="note">{{t "home.table_note"}}</p>
+  <ul class="project-cards">
+    {{range .Rows}}
+    <li class="project-card{{if .OverBudget}} over{{end}}">
+      <div class="project-card-head">
+        <span class="project-card-code">{{.Project.Code}}</span>
+        <h3>{{.Project.Name}}</h3>
+        <span class="project-card-period">{{t "home.period" "start" (day .Project.StartDate) "end" (day .Project.EndDate)}}</span>
+      </div>
+      <dl class="project-card-figures">
+        <div><dt>{{t "project.order_amount"}}</dt><dd>{{yenp .Project.OrderAmount}}</dd></div>
+        <div><dt>{{t "report.budget_total"}}</dt><dd>{{yen .Report.BudgetYen}}</dd></div>
+        <div><dt>{{t "report.planned_cost"}}</dt><dd>{{yen .Report.PlannedCostYen}}</dd></div>
+        <div><dt>{{t "report.actual_cost"}}</dt><dd>{{yen .Report.ActualCostYen}}{{if not .Report.ActualKnown}} ※{{end}}</dd></div>
+        <div><dt>{{t "report.gross_margin"}}</dt><dd>{{yenp .Report.GrossMargin}}</dd></div>
+        <div><dt>{{t "report.planned_pdays"}}</dt><dd>{{pdays .Report.PlannedMinutes}}</dd></div>
+        <div><dt>{{t "report.actual_pdays"}}</dt><dd>{{pdays .Report.ActualMinutes}}</dd></div>
+      </dl>
+      <div class="actions">
+        <a class="button" href="/projects/{{.Project.ID}}">{{t "common.edit"}}</a>
+        <a class="button" href="/projects/{{.Project.ID}}/assign">{{t "home.assign"}}</a>
+        <a class="button" href="/projects/{{.Project.ID}}/forecast">{{t "project_actions.forecast"}}</a>
+      </div>
+    </li>
+    {{end}}
+  </ul>
+  <p class="note">{{t "home.cards_note"}}</p>
   {{end}}
   {{if and (not .Me.IsAdmin) .Assigned}}
   <h2>{{t "home.assigned"}}</h2>
