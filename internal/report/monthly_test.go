@@ -74,6 +74,35 @@ func TestMonthlyActualCountsMonthlyRateByMonth(t *testing.T) {
 	}
 }
 
+// TestMonthlyActualIncludesFutureEntries は、asOf より後の日付の請負実績があっても、
+// 最後の月が予実の実績原価と一致し、その月まで推移が延びることを確かめます。
+func TestMonthlyActualIncludesFutureEntries(t *testing.T) {
+	b := store.Bundle{
+		Project: store.Project{ID: "p", StartDate: "2026-04-01", EndDate: "2026-09-30", Status: "active"},
+		Lines:   []store.ProcessLine{{ID: "l", ProcessName: "製造", PlannedMinutes: 4800}},
+		Assignments: []store.Assignment{{
+			ID: "a", ProjectProcessID: "l", PersonID: "h", RoleID: "pg",
+			StartDate: "2026-04-01", EndDate: "2026-09-30", RateKind: store.RateKindHourly,
+		}},
+		Entries: []store.TimeEntry{
+			{ID: "e1", AssignmentID: "a", WorkDate: "2026-04-10", Minutes: 60},
+			{ID: "e2", AssignmentID: "a", WorkDate: "2026-07-20", Minutes: 120},
+		},
+		Rates: []store.Rate{{PersonID: "h", RoleID: "pg", FromDate: "2026-01-01", HourlyYen: store.Yen(6000)}},
+	}
+	asOf := time.Date(2026, 5, 15, 12, 0, 0, 0, time.UTC)
+	got := MonthlyActual(b, []store.Bundle{b}, asOf)
+	if len(got) != 4 || got[len(got)-1].Month != "2026-07" {
+		t.Fatalf("months = %+v", got)
+	}
+	if got[0].ActualCostYen != 6000 || got[1].ActualCostYen != 6000 {
+		t.Fatalf("past months = %+v", got)
+	}
+	if total := Build(b, asOf).ActualCostYen; got[len(got)-1].ActualCostYen != total || total != 18000 {
+		t.Fatalf("last month %d, report %d", got[len(got)-1].ActualCostYen, total)
+	}
+}
+
 // TestMonthlyActualWithoutStart は、開始の手がかりが無い案件では推移を出さないことを確かめます。
 func TestMonthlyActualWithoutStart(t *testing.T) {
 	b := store.Bundle{Project: store.Project{ID: "p", Status: "active"}}

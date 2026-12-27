@@ -19,8 +19,10 @@ type MonthPoint struct {
 const maxMonths = 60
 
 // MonthlyActual は b の実績原価の累計を、月末ごとに返します。
-// 各月は BuildWithContext と同じ計算で、その月末（当月は asOf）までの実績だけを数えます。
-// 期間は案件の開始月から asOf の月までです。案件が asOf より前に終わっていれば、終了月か最後の実績の月までです。
+// 各月は BuildWithContext と同じ計算で、その月末までの請負の実績と、その月末（asOf より後なら asOf）までの準委任を数えます。
+// 最後の月は BuildWithContext(b, peers, asOf) そのものなので、予実の実績原価と必ず一致します。
+// 期間は案件の開始月から asOf の月までです。案件が asOf より前に終わっていれば、終了月までです。
+// どちらの場合も、それより後の日付の実績があれば、その月まで延ばします（未来日の実績も予実の実績原価には入るため）。
 // 開始日が無いときは、最初の実績かアサインの開始の月からです。始まりが分からなければ nil です。
 // peers と asOf の意味は BuildWithContext と同じです。
 func MonthlyActual(b store.Bundle, peers []store.Bundle, asOf time.Time) []MonthPoint {
@@ -46,8 +48,9 @@ func MonthlyActual(b store.Bundle, peers []store.Bundle, asOf time.Time) []Month
 	}
 	end := asOfDate
 	if b.Project.EndDate != "" && b.Project.EndDate < asOfDate {
-		end = max(b.Project.EndDate, min(lastEntry, asOfDate))
+		end = b.Project.EndDate
 	}
+	end = max(end, lastEntry)
 	months := calc.CalendarMonths(start, end)
 	if len(months) == 0 {
 		return nil
@@ -56,23 +59,33 @@ func MonthlyActual(b store.Bundle, peers []store.Bundle, asOf time.Time) []Month
 		months = months[len(months)-maxMonths:]
 	}
 	out := make([]MonthPoint, 0, len(months))
-	for _, ym := range months {
-		cutoff := monthEnd(ym)
-		if cutoff.After(asOf) {
-			cutoff = asOf
-		}
-		cutoffDate := cutoff.UTC().Format("2006-01-02")
-		upTo := b
-		upTo.Entries = nil
-		for _, e := range b.Entries {
-			if e.WorkDate <= cutoffDate {
-				upTo.Entries = append(upTo.Entries, e)
+	for i, ym := range months {
+		var rep Report
+		if i == len(months)-1 {
+			rep = BuildWithContext(b, peers, asOf)
+		} else {
+			end := monthEnd(ym)
+			endDate := end.UTC().Format("2006-01-02")
+			upTo := b
+			upTo.Entries = nil
+			for _, e := range b.Entries {
+				if e.WorkDate <= endDate {
+					upTo.Entries = append(upTo.Entries, e)
+				}
 			}
+			rep = BuildWithContext(upTo, peers, earlier(end, asOf))
 		}
-		rep := BuildWithContext(upTo, peers, cutoff)
 		out = append(out, MonthPoint{Month: ym, ActualCostYen: rep.ActualCostYen, ActualKnown: rep.ActualKnown})
 	}
 	return out
+}
+
+// earlier は a と b のうち早い方です。
+func earlier(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
 }
 
 // monthEnd は ym（YYYY-MM）の末日の正午（UTC）です。日付の境目で前後しないよう正午にしています。
