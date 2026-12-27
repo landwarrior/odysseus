@@ -77,15 +77,20 @@ func TestGroupTasks(t *testing.T) {
 	}
 }
 
-// TestHomeMetersCompareCostWithPlan は、原価の横棒が予算ではなく予定原価と比べることを確かめます。
-// 予算（工程予算の合計）は準委任を含まず、実績原価は含むため、予算と比べると準委任のある案件で過大になります。
-func TestHomeMetersCompareCostWithPlan(t *testing.T) {
+// TestHomeMetersCompareCostWithOrder は、原価の横棒が予算や予定原価ではなく受注金額と比べることを確かめます。
+// 予定原価は準委任だけ、予算は準委任を含まないため、どちらも請負と準委任を含む実績原価とは範囲が合いません。
+func TestHomeMetersCompareCostWithOrder(t *testing.T) {
 	srv, _ := newSessionTestApp(t)
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
-	rep := report.Report{BudgetYen: 500, PlannedCostYen: 2000, ActualCostYen: 1000, PlannedMinutes: 480, ActualMinutes: 240}
+	order := int64(4000)
+	rep := report.Report{OrderAmount: &order, BudgetYen: 500, PlannedCostYen: 300, ActualCostYen: 1000, PlannedMinutes: 480, ActualMinutes: 240}
 	cost := srv.homeMeters(r, rep)[0]
-	if cost.Over || cost.Value != "50%" || cost.Label != "原価（予定比）" {
+	if cost.Over || cost.Value != "25%" || cost.Label != "原価（受注比）" {
 		t.Fatalf("cost meter = %+v", cost)
+	}
+	rep.OrderAmount = nil
+	if cost := srv.homeMeters(r, rep)[0]; cost.HasLimit || cost.Value != "—" {
+		t.Fatalf("cost meter without order = %+v", cost)
 	}
 }
 

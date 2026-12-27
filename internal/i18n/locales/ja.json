@@ -32,7 +32,7 @@
   "assign.title": "人材アサイン",
   "chart.actual_effort": "実績工数",
   "chart.actual_line": "実績原価の累計",
-  "chart.cost_vs_plan": "原価（予定比）",
+  "chart.cost_vs_order": "原価（受注比）",
   "chart.effort_vs_plan": "工数（予定比）",
   "chart.month": "月",
   "chart.monthly_cost": "実績原価の累計（月末ごと）",

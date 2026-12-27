@@ -48,10 +48,19 @@ func (s *Server) newMeter(r *http.Request, label string, value, limit int64) met
 // homeMeters はホームのカードに出す、原価と工数の2本です。
 func (s *Server) homeMeters(r *http.Request, rep report.Report) []meterView {
 	return []meterView{
-		// 予算（工程予算の合計）は準委任を含まないので、準委任を含む実績原価とは予定原価で比べます。
-		s.newMeter(r, s.T(r, "chart.cost_vs_plan"), rep.ActualCostYen, rep.PlannedCostYen),
+		// 実績原価は受注金額と比べます。予定原価は準委任だけで請負を含まず、予算は準委任を含まないため、
+		// どちらと比べても実績原価と範囲がそろいません。受注金額が未設定なら棒は出しません。
+		s.newMeter(r, s.T(r, "chart.cost_vs_order"), rep.ActualCostYen, orderYen(rep.OrderAmount)),
 		s.newMeter(r, s.T(r, "chart.effort_vs_plan"), rep.ActualMinutes, rep.PlannedMinutes),
 	}
+}
+
+// orderYen は受注金額 amount の円です。未設定（nil）なら 0 です。
+func orderYen(amount *int64) int64 {
+	if amount == nil {
+		return 0
+	}
+	return *amount
 }
 
 // barSeries は横棒グラフの系列1つです。Class は色を決める CSS クラス（series-1 など）です。

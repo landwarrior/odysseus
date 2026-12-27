@@ -32,7 +32,7 @@
   "assign.title": "Assign people",
   "chart.actual_effort": "Actual effort",
   "chart.actual_line": "Cumulative actual cost",
-  "chart.cost_vs_plan": "Cost vs. plan",
+  "chart.cost_vs_order": "Cost vs. order",
   "chart.effort_vs_plan": "Effort vs. plan",
   "chart.month": "Month",
   "chart.monthly_cost": "Cumulative actual cost (month-end)",

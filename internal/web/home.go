@@ -18,7 +18,7 @@ type homePage struct {
 }
 
 // homeRow は進行中案件1件と、その予実です。
-// Meters は原価（予定比）と工数（予定比）の横棒です。超過は横棒の赤で示し、カードの色は変えません。
+// Meters は原価（受注比）と工数（予定比）の横棒です。超過は横棒の赤で示し、カードの色は変えません。
 type homeRow struct {
 	Project store.Project
 	Report  report.Report
