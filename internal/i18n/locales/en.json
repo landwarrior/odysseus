@@ -112,7 +112,7 @@
   "flash.updated": "Updated.",
   "forecast.actual_hours": "Actual (hours)",
   "forecast.derived_budget_note": "For phases without a budget, the planned cost of contract assignments is shown as the budget. Time & materials cost is added to the project total, not to phases.",
-  "forecast.diff": "Difference (estimate − actual)",
+  "forecast.diff": "Difference",
   "forecast.monthly_note": "Planned and actual time & materials costs are the monthly amount per person, divided among the projects they work on that have an order amount, in proportion to the order amounts. They are not included in the phase table.",
   "forecast.period": "Period",
   "forecast.process_note": "Red cards are over budget, or their actual effort exceeds the plan for the phase.",
