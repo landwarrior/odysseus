@@ -25,24 +25,6 @@ func TestCostYen(t *testing.T) {
 	}
 }
 
-func TestMonthlyAndAccruedCost(t *testing.T) {
-	if got := MonthlyCost("2026-04-01", "2026-04-30", 400000); got != 400000 {
-		t.Fatalf("one month = %d", got)
-	}
-	if got := MonthlyCost("2026-04-15", "2026-06-10", 100000); got != 300000 {
-		t.Fatalf("three months = %d", got)
-	}
-	if got := AccruedMonthlyCost("2026-04-01", "2026-06-30", "2026-05-15", 100000); got != 200000 {
-		t.Fatalf("accrued through May = %d", got)
-	}
-	if got := AccruedMonthlyCost("2026-04-01", "2026-06-30", "2026-03-31", 100000); got != 0 {
-		t.Fatalf("before start = %d", got)
-	}
-	if got := AccruedMonthlyCost("2026-04-01", "2026-06-30", "2026-12-01", 100000); got != 300000 {
-		t.Fatalf("after end = %d", got)
-	}
-}
-
 func TestAllocateByWeights(t *testing.T) {
 	got := AllocateByWeights(100000, map[string]int64{"a": 2, "b": 1})
 	if got["a"] != 66667 || got["b"] != 33333 {

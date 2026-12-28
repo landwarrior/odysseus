@@ -669,7 +669,8 @@ func (s *Server) scheduleTaskGroups(
 	return groups, rowCount
 }
 
-// assignmentBillable はアサイン ID ごとに、開始日時点の単価が 0 円超かどうかを返します。
+// assignmentBillable はアサイン ID ごとに、開始日時点の単価が 0 円でなければ真を返します。
+// 単価が未設定（あとから消したなど）でも、働いた分は見えるように真です。
 // 0 円単価（OJT）はキャパと実績表示のどちらにも含めないための判定です。
 func (s *Server) assignmentBillable(ctx context.Context, assigns []store.Assignment) (map[string]bool, error) {
 	out := make(map[string]bool, len(assigns))
@@ -687,7 +688,7 @@ func (s *Server) assignmentBillable(ctx context.Context, assigns []store.Assignm
 		if err != nil {
 			return nil, err
 		}
-		v := store.RatePositive(a.RateKind, rate, ok)
+		v := !store.RateIsZero(a.RateKind, rate, ok)
 		cache[key] = v
 		out[a.ID] = v
 	}

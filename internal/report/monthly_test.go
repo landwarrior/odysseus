@@ -248,3 +248,25 @@ func TestMonthlyActualKeepsLatestMonthsForLongProject(t *testing.T) {
 		t.Errorf("first %+v, last %+v", got[0], got[len(got)-1])
 	}
 }
+
+// TestAsOfUsesLocalDate は、基準日を UTC に直さず、渡した時刻の時間帯の日付で読むことを確かめます。
+// 日本の月初の朝 9 時まで、準委任の当月分が載らないことがあったためです。
+func TestAsOfUsesLocalDate(t *testing.T) {
+	order := int64(1000000)
+	b := store.Bundle{
+		Project:     store.Project{ID: "p", OrderAmount: &order, StartDate: "2026-04-01"},
+		Lines:       []store.ProcessLine{{ID: "l"}},
+		Assignments: []store.Assignment{{ID: "a", ProjectProcessID: "l", ProjectID: "p", PersonID: "x", RoleID: "r", StartDate: "2026-04-01", EndDate: "2026-06-30", RateKind: store.RateKindMonthly}},
+		Rates:       []store.Rate{{ID: "1", PersonID: "x", RoleID: "r", FromDate: "2026-04-01", MonthlyYen: store.Yen(1000)}},
+	}
+	for _, offset := range []int{9, 14, -8} {
+		asOf := time.Date(2026, 5, 1, 0, 30, 0, 0, time.FixedZone("", offset*3600))
+		if got := Build(b, asOf).ActualCostYen; got != 2000 {
+			t.Errorf("UTC%+d: cost = %d, want 2000", offset, got)
+		}
+		points := MonthlyActual(b, []store.Bundle{b}, asOf)
+		if len(points) != 2 || points[0].ActualCostYen != 1000 || points[1].Month != "2026-05" || points[1].ActualCostYen != 2000 {
+			t.Errorf("UTC%+d: points = %+v", offset, points)
+		}
+	}
+}

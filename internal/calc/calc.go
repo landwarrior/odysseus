@@ -35,55 +35,6 @@ func CostYen(minutes, hourlyYen int64) int64 {
 	return q
 }
 
-// MonthlyCost は startDate〜endDate（YYYY-MM-DD）に掛かる暦月数 × monthlyYen です。
-// 開始月と終了月を含みます。日付が不正、終了が開始より前、単価が 0 未満なら 0 です。0 円単価は 0 です。
-func MonthlyCost(startDate, endDate string, monthlyYen int64) int64 {
-	if monthlyYen < 0 {
-		return 0
-	}
-	if monthlyYen == 0 {
-		return 0
-	}
-	start, err := time.ParseInLocation("2006-01-02", startDate, time.UTC)
-	if err != nil {
-		return 0
-	}
-	end, err := time.ParseInLocation("2006-01-02", endDate, time.UTC)
-	if err != nil || end.Before(start) {
-		return 0
-	}
-	months := (end.Year()-start.Year())*12 + int(end.Month()-start.Month()) + 1
-	return int64(months) * monthlyYen
-}
-
-// AccruedMonthlyCost は startDate〜endDate のうち、asOfDate までに掛かる暦月分の月間原価です。
-// 按分前の月額合計用。asOfDate が開始より前なら 0、終了より後なら期間全体と同じです。
-func AccruedMonthlyCost(startDate, endDate, asOfDate string, monthlyYen int64) int64 {
-	if monthlyYen < 0 {
-		return 0
-	}
-	if monthlyYen == 0 {
-		return 0
-	}
-	start, err := time.ParseInLocation("2006-01-02", startDate, time.UTC)
-	if err != nil {
-		return 0
-	}
-	end, err := time.ParseInLocation("2006-01-02", endDate, time.UTC)
-	if err != nil || end.Before(start) {
-		return 0
-	}
-	asOf, err := time.ParseInLocation("2006-01-02", asOfDate, time.UTC)
-	if err != nil || asOf.Before(start) {
-		return 0
-	}
-	through := end
-	if asOf.Before(end) {
-		through = asOf
-	}
-	return MonthlyCost(startDate, through.Format("2006-01-02"), monthlyYen)
-}
-
 // MonthlyStake は準委任アサイン1件分の按分入力です。
 // HasRate が偽のときはそのアサインの月間単価が無く、該当月の実績原価は未確定になります。
 type MonthlyStake struct {

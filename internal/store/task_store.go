@@ -340,13 +340,6 @@ func (s *Store) UpsertTaskAllocation(ctx context.Context, taskID, yearMonth stri
 	return mapWriteErr(err)
 }
 
-// CountActivePeople は有効な人材の人数を返します。
-func (s *Store) CountActivePeople(ctx context.Context) (int, error) {
-	var n int
-	err := s.db.QueryRow(ctx, `SELECT COUNT(*) FROM person WHERE active = 1`).Scan(&n)
-	return n, err
-}
-
 func listTasksForLine(ctx context.Context, q db.Querier, lineID string) ([]Task, error) {
 	rows, err := q.Query(ctx, taskSelect+`
 		WHERE t.project_process_id = ?
@@ -396,6 +389,7 @@ func errorsIsNoRows(err error) bool {
 
 // SnapEffortToPersonDays は見積・割当の分数を、画面の 0.1 人日刻みに揃えます。
 // 時間入力時代の端数が、表示 1.8 に対して割当 1.8 と食い違わないようにします。
+// タスクがある工程の予定分は、揃えたあとのタスク合計にします。
 // standardMinutes は 1 人日の分数です。何度呼んでも同じ結果になります。
 func (s *Store) SnapEffortToPersonDays(ctx context.Context, standardMinutes int64) error {
 	if standardMinutes <= 0 {
@@ -410,5 +404,8 @@ func (s *Store) SnapEffortToPersonDays(ctx context.Context, standardMinutes int6
 			return err
 		}
 	}
-	return nil
+	// 1 人日の分数を変えたあとは、別々に丸めた工程とタスク合計がずれることがあるので、タスク合計に合わせる。
+	const taskSum = `(SELECT SUM(t.planned_minutes) FROM project_task t WHERE t.project_process_id = project_process.id)`
+	_, err := s.db.Exec(ctx, `UPDATE project_process SET planned_minutes = `+taskSum+` WHERE planned_minutes <> `+taskSum)
+	return err
 }

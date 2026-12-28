@@ -30,12 +30,6 @@ func TestBusinessDays(t *testing.T) {
 	}
 }
 
-func TestColorForSort(t *testing.T) {
-	if ColorForSort(1) != "cyan" || ColorForSort(5) != "rose" || ColorForSort(7) != "cyan" {
-		t.Fatal(ColorForSort(1), ColorForSort(5), ColorForSort(7))
-	}
-}
-
 func TestOverlapsDecade(t *testing.T) {
 	if !OverlapsDecade("2026-11", 1, "2026-11-01", "2026-11-05") {
 		t.Fatal("should overlap early November")

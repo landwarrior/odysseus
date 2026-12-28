@@ -272,7 +272,7 @@
                 <span class="effort-display" aria-hidden="true">{{.ActualDays}}</span>
               </div>
               {{else}}
-              <div class="effort-field"{{if .CapDays}} data-capacity="{{.CapDays}}"{{end}}>
+              <div class="effort-field" data-ym="{{.YM}}" data-decade="{{.Decade}}"{{if .CapDays}} data-capacity="{{.CapDays}}"{{end}}>
                 <span class="effort-float-label" aria-hidden="true">{{if .CapDays}}{{.CapDays}}{{else}}{{.Days}}{{end}}</span>
                 <span class="effort-plan">{{.Days}}</span>
                 <span class="effort-display">{{.ActualDays}}</span>

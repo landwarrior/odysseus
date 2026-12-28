@@ -256,17 +256,18 @@ type TimeEntry struct {
 	Minutes      int64
 }
 
-// ActualEntry は人材の実績を案件・工程・タスク付きで表します（Excel 出力用）。
+// ActualEntry は人材の実績を案件・工程・タスク付きで表します（Excel 出力と実績登録の画面用）。
 // TaskID / TaskName が空のときは、タスク未分割の実績です。完了案件も含みます。
 type ActualEntry struct {
-	ProjectID   string
-	ProjectCode string
-	ProjectName string
-	ProcessName string
-	TaskID      string
-	TaskName    string
-	WorkDate    string
-	Minutes     int64
+	AssignmentID string
+	ProjectID    string
+	ProjectCode  string
+	ProjectName  string
+	ProcessName  string
+	TaskID       string
+	TaskName     string
+	WorkDate     string
+	Minutes      int64
 }
 
 // DayCell は1日の保存指示です。Minutes が 0 以下のときは、その日の実績を削除します。
@@ -878,16 +879,6 @@ func (s *Store) FindRate(ctx context.Context, personID, roleID, date string) (Ra
 	rate.HourlyYen = yenPtr(hourly)
 	rate.MonthlyYen = yenPtr(monthly)
 	return rate, true, nil
-}
-
-// FindHourly は personID と roleID について、date 以前で最も新しい時間単価を返します。
-// 該当が無いとき、または時間単価が未設定のときは false です。0 円は有効な単価です。
-func (s *Store) FindHourly(ctx context.Context, personID, roleID, date string) (int64, bool, error) {
-	rate, ok, err := s.FindRate(ctx, personID, roleID, date)
-	if err != nil || !ok || rate.HourlyYen == nil {
-		return 0, false, err
-	}
-	return *rate.HourlyYen, true, nil
 }
 
 // RevokeSessions は personID のログインの世代を進め、発行済みのクッキーをすべて使えなくします。

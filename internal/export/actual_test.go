@@ -167,3 +167,17 @@ var testLabels = Labels{
 	ProjectCode: "案件番号", ProjectName: "案件名", Process: "工程", Task: "タスク",
 	Total: "合計", Unclassified: "（未分類）",
 }
+
+// TestBuildActualMonthKeepsProcessOrder は、詳細の工程が文字コード順でなく、渡した並び（マスタの並び順）になることを確かめます。
+func TestBuildActualMonthKeepsProcessOrder(t *testing.T) {
+	want := []string{"要件定義", "基本設計", "製造"}
+	var entries []store.ActualEntry
+	for _, process := range want {
+		entries = append(entries, store.ActualEntry{ProjectID: "p", ProjectCode: "P", ProcessName: process, WorkDate: "2026-04-01", Minutes: 60})
+	}
+	for i, row := range BuildActualMonth("", "", "2026-04", []string{"2026-04-01"}, entries).Detail {
+		if row.ProcessName != want[i] {
+			t.Errorf("row %d = %s, want %s", i, row.ProcessName, want[i])
+		}
+	}
+}

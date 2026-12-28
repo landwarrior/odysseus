@@ -51,11 +51,11 @@ func TestSeedRateAndCascade(t *testing.T) {
 	if _, err := st.InsertRate(ctx, Rate{PersonID: person.ID, RoleID: pg.ID, FromDate: "2026-02-01", HourlyYen: Yen(9000)}); err != nil {
 		t.Fatal(err)
 	}
-	yen, ok, err := st.FindHourly(ctx, person.ID, pg.ID, "2026-03-01")
-	if err != nil || !ok || yen != 9000 {
-		t.Fatalf("hourly = %d ok=%v err=%v", yen, ok, err)
+	rate, ok, err := st.FindRate(ctx, person.ID, pg.ID, "2026-03-01")
+	if err != nil || !ok || rate.HourlyYen == nil || *rate.HourlyYen != 9000 {
+		t.Fatalf("rate = %+v ok=%v err=%v", rate, ok, err)
 	}
-	if _, ok, err := st.FindHourly(ctx, person.ID, pg.ID, "2025-12-31"); err != nil || ok {
+	if _, ok, err := st.FindRate(ctx, person.ID, pg.ID, "2025-12-31"); err != nil || ok {
 		t.Fatalf("early rate ok=%v err=%v", ok, err)
 	}
 
@@ -519,5 +519,39 @@ func TestTaskWithActualsIsKept(t *testing.T) {
 	}
 	if got, err := st.GetProject(ctx, projectID); err != nil || got.Name != "改名" {
 		t.Fatalf("project = %+v %v", got, err)
+	}
+}
+
+// TestSnapEffortKeepsProcessEqualToTasks は、1 人日の分数を変えて揃え直しても、工程の予定がタスク合計と同じになることを確かめます。
+func TestSnapEffortKeepsProcessEqualToTasks(t *testing.T) {
+	ctx := context.Background()
+	st := newTestStore(t)
+	if _, _, err := st.Seed(ctx); err != nil {
+		t.Fatal(err)
+	}
+	processes, err := st.ListProcesses(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tasks []TaskWrite
+	for _, name := range []string{"a", "b", "c", "d", "e"} {
+		tasks = append(tasks, TaskWrite{Name: name, PlannedMinutes: 144})
+	}
+	id, err := st.SaveProjectAll(ctx, Project{Code: "P", Name: "P", Status: "active"},
+		[]LineWrite{{ProcessID: processes[0].ID, PlannedMinutes: 720}, {ProcessID: processes[1].ID, PlannedMinutes: 480}},
+		map[string][]TaskWrite{processes[0].ID: tasks}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SnapEffortToPersonDays(ctx, 450); err != nil {
+		t.Fatal(err)
+	}
+	lines, err := st.ListProcessLines(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// タスクの無い工程は、その予定分を丸めただけのまま残る。
+	if lines[0].PlannedMinutes != 675 || lines[1].PlannedMinutes != 495 {
+		t.Fatalf("planned = %d, %d", lines[0].PlannedMinutes, lines[1].PlannedMinutes)
 	}
 }

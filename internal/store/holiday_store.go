@@ -82,30 +82,3 @@ func (s *Store) DeleteHoliday(ctx context.Context, date string) error {
 	}
 	return missing(res)
 }
-
-// CountAssigneesByProjects は各案件にアサインされている人材の人数（重複なし）を返します。
-func (s *Store) CountAssigneesByProjects(ctx context.Context, projectIDs []string) (map[string]int, error) {
-	out := map[string]int{}
-	if len(projectIDs) == 0 {
-		return out, nil
-	}
-	rows, err := s.db.Query(ctx, `
-		SELECT pp.project_id, COUNT(DISTINCT a.person_id)
-		FROM assignment a
-		JOIN project_process pp ON pp.id = a.project_process_id
-		WHERE pp.project_id IN (`+placeholders(len(projectIDs))+`)
-		GROUP BY pp.project_id`, argsOf(projectIDs)...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var projectID string
-		var n int
-		if err := rows.Scan(&projectID, &n); err != nil {
-			return nil, err
-		}
-		out[projectID] = n
-	}
-	return out, rows.Err()
-}

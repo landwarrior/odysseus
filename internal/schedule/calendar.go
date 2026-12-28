@@ -31,14 +31,6 @@ func NormalizeColor(value string) string {
 	return "cyan"
 }
 
-// ColorForSort は sortOrder（工程マスタの並び）から背景色名を返します。色未設定時の仮です。
-func ColorForSort(sortOrder int64) string {
-	if sortOrder <= 0 {
-		return PhaseColors[0]
-	}
-	return PhaseColors[int((sortOrder-1)%int64(len(PhaseColors)))]
-}
-
 // ParseYM は YYYY-MM を年と月に分けます。
 func ParseYM(ym string) (int, int, error) {
 	parts := strings.Split(ym, "-")

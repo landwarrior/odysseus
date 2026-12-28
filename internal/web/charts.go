@@ -51,7 +51,8 @@ func (s *Server) homeMeters(r *http.Request, rep report.Report) []meterView {
 		// 実績原価は受注金額と比べます。予算は準委任を含まず、請負と準委任を含む実績原価と範囲がそろわないためです。
 		// 受注金額が未設定なら棒は出しません。
 		s.newMeter(r, s.T(r, "chart.cost_vs_order"), rep.ActualCostYen, orderYen(rep.OrderAmount)),
-		s.newMeter(r, s.T(r, "chart.effort_vs_plan"), rep.ActualMinutes, rep.PlannedMinutes),
+		// 工数は予実画面と同じく、画面に出す人日どうしで比べます。
+		s.newMeter(r, s.T(r, "chart.effort_vs_plan"), s.tenths(rep.ActualMinutes), s.tenths(rep.PlannedMinutes)),
 	}
 }
 
@@ -119,7 +120,7 @@ type barChart struct {
 	AxisY  int
 }
 
-// 横棒グラフの寸法（px）です。棒は 10px、棒の間は 2px、名前の行は 20px です。
+// 横棒グラフの寸法（px）です。棒は 10px、棒の間は 2px、名前の行は 22px です。
 const (
 	barThick   = 10
 	barGap     = 2
