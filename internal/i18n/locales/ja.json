@@ -387,5 +387,12 @@
   "validate.password_required": "パスワードを入力してください。",
   "validate.password_short": "パスワードは 8 文字以上にしてください。",
   "validate.process_start_date": "{process}の開始日",
-  "validate.too_long": "{label}が長すぎます（{max} 文字まで）。"
+  "validate.too_long": "{label}が長すぎます（{max} 文字まで）。",
+  "weekday.0": "日",
+  "weekday.1": "月",
+  "weekday.2": "火",
+  "weekday.3": "水",
+  "weekday.4": "木",
+  "weekday.5": "金",
+  "weekday.6": "土"
 }

@@ -387,5 +387,12 @@
   "validate.password_required": "Enter a password.",
   "validate.password_short": "The password must be at least 8 characters.",
   "validate.process_start_date": "Start date of {process}",
-  "validate.too_long": "{label} is too long (up to {max} characters)."
+  "validate.too_long": "{label} is too long (up to {max} characters).",
+  "weekday.0": "Sun",
+  "weekday.1": "Mon",
+  "weekday.2": "Tue",
+  "weekday.3": "Wed",
+  "weekday.4": "Thu",
+  "weekday.5": "Fri",
+  "weekday.6": "Sat"
 }

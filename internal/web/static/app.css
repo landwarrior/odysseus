@@ -2015,8 +2015,8 @@ main.time-page .time-date-nav:focus-visible {
   z-index: 2;
 }
 main.time-page .time-date-field {
-  width: 9.75rem;
-  flex: 0 0 9.75rem;
+  width: 11.5rem;
+  flex: 0 0 11.5rem;
   z-index: 1;
 }
 main.time-page .time-date-field:focus-within {
@@ -2025,6 +2025,20 @@ main.time-page .time-date-field:focus-within {
 main.time-page .time-date-field > input {
   border-radius: 0;
 }
+/* 曜日は入力欄の中、日付のすぐ後ろに重ねる。10ch は YYYY-MM-DD の文字数で、ハイフンが数字より狭い分がすき間になる */
+main.time-page .time-weekday {
+  position: absolute;
+  left: calc(0.55rem + 1px + 10ch);
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  padding-top: 0.6rem;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+main.time-page .day-sat > :is(input, .time-weekday) { color: var(--accent); }
+main.time-page .day-off > :is(input, .time-weekday) { color: var(--danger); }
 main.time-page .time-person-field {
   flex: 1 1 0;
   min-width: 0;
@@ -2207,6 +2221,21 @@ main.time-page .time-export .note {
 @media (max-width: 28rem) {
   main.time-page .time-toolbar-row {
     flex-wrap: wrap;
+  }
+  main.time-page .time-date-group {
+    flex: 1 1 100%;
+  }
+  main.time-page .time-date-field {
+    flex: 1 1 11.5rem;
+    min-width: 11.5rem;
+  }
+  /* 英語の長いボタンは折り返し、日付が切れないようにする */
+  main.time-page .time-date-nav {
+    flex: 0 1 auto;
+    white-space: normal;
+    overflow-wrap: normal;
+    text-align: center;
+    line-height: 1.2;
   }
   main.time-page .time-person-field {
     flex: 1 1 100%;

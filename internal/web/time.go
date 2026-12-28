@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -46,10 +47,18 @@ type timeProjectGroup struct {
 	Processes   []timeProcessGroup
 }
 
+// timeDay は表示日の曜日です。Class は文字色で、カレンダーと同じく日曜と祝日・休業日は赤、土曜は青、平日は空です。
+type timeDay struct {
+	Weekday string
+	Class   string
+	Holiday string // 祝日・休業日の名称。登録が無いか、名称が空なら空。
+}
+
 // timePage は横断の日次実績入力です。Cells はフォームの日付に既にある時間です（キーは Columns.Key）。
 type timePage struct {
 	base
 	Date           string
+	Day            timeDay
 	PrevDate       string
 	NextDate       string
 	PersonID       string
@@ -190,6 +199,11 @@ func (s *Server) timeContext(w http.ResponseWriter, r *http.Request) (timePage, 
 	}
 	canProxy := me.IsAdmin || s.hasManagedProjects(r, me.ID)
 	date, prevDate, nextDate := s.resolveTimeDate(r)
+	day, err := s.timeDay(r, date)
+	if err != nil {
+		s.fail(w, r, err)
+		return timePage{}, nil, false
+	}
 	if len(people) == 0 {
 		// 完了前アサインが無くても、完了案件の実績 Excel は本人（管理者含む）向けに出せる。
 		canExport, err := s.canShowActualExport(r.Context(), me, me.ID, date, false)
@@ -198,7 +212,7 @@ func (s *Server) timeContext(w http.ResponseWriter, r *http.Request) (timePage, 
 			return timePage{}, nil, false
 		}
 		page := timePage{
-			base: s.page(w, r, "time.title"), Date: date, PrevDate: prevDate, NextDate: nextDate,
+			base: s.page(w, r, "time.title"), Date: date, Day: day, PrevDate: prevDate, NextDate: nextDate,
 			PersonID: me.ID, ShowPerson: canProxy,
 			CanExport: canExport, ExportMonth: date[:7],
 		}
@@ -228,7 +242,7 @@ func (s *Server) timeContext(w http.ResponseWriter, r *http.Request) (timePage, 
 			return timePage{}, nil, false
 		}
 		page := timePage{
-			base: s.page(w, r, "time.title"), Date: date, PrevDate: prevDate, NextDate: nextDate,
+			base: s.page(w, r, "time.title"), Date: date, Day: day, PrevDate: prevDate, NextDate: nextDate,
 			PersonID: personID, People: people, ShowPerson: canProxy, CanPickPerson: canProxy && len(people) > 1,
 			CanExport: canExport, ExportMonth: date[:7],
 		}
@@ -290,7 +304,7 @@ func (s *Server) timeContext(w http.ResponseWriter, r *http.Request) (timePage, 
 		return timePage{}, nil, false
 	}
 	page := timePage{
-		base: s.page(w, r, "time.title"), Date: date, PrevDate: prevDate, NextDate: nextDate,
+		base: s.page(w, r, "time.title"), Date: date, Day: day, PrevDate: prevDate, NextDate: nextDate,
 		PersonID: personID, People: people,
 		ShowPerson: canProxy || len(people) > 1, CanPickPerson: canProxy && len(people) > 1,
 		Groups: groups, Columns: columns, Cells: cells,
@@ -299,6 +313,32 @@ func (s *Server) timeContext(w http.ResponseWriter, r *http.Request) (timePage, 
 		CanExport:  canExport, ExportMonth: date[:7],
 	}
 	return page, columns, true
+}
+
+// timeDay は date（YYYY-MM-DD）の曜日と文字色を返します。
+func (s *Server) timeDay(r *http.Request, date string) (timeDay, error) {
+	t, err := time.Parse("2006-01-02", date)
+	if err != nil {
+		return timeDay{}, err
+	}
+	day := timeDay{Weekday: s.T(r, "weekday."+strconv.Itoa(int(t.Weekday())))}
+	switch t.Weekday() {
+	case time.Sunday:
+		day.Class = "day-off"
+	case time.Saturday:
+		day.Class = "day-sat"
+	}
+	holidays, err := s.store.ListHolidays(r.Context())
+	if err != nil {
+		return timeDay{}, err
+	}
+	for _, h := range holidays {
+		if h.Date == date {
+			day.Class, day.Holiday = "day-off", h.Name
+			break
+		}
+	}
+	return day, nil
 }
 
 // timePeople は実績入力の人材候補です。
