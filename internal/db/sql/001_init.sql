@@ -1,4 +1,4 @@
--- 新規起動用の初期スキーマです。増分マイグレーションはここに集約済みです。
+-- 新規起動用の初期スキーマです。このあとの変更は 002 以降のファイルを番号順に当てます。
 
 CREATE TABLE schema_migration (
     version TEXT NOT NULL PRIMARY KEY,

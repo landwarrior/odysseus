@@ -73,12 +73,12 @@ func BuildMany(bundles []store.Bundle, asOf time.Time) []Report {
 }
 
 // BuildWithContext は b の予実を計算します。peers は準委任按分用の他案件（b 自身を含めてよい）です。
-// asOf がゼロ値なら実行時点の日付です。
+// asOf がゼロ値なら実行時点の日付です。日付は asOf の時間帯で読みます（ほかの画面の「今日」と同じ、PC の現地の日付）。
 func BuildWithContext(b store.Bundle, peers []store.Bundle, asOf time.Time) Report {
 	if asOf.IsZero() {
 		asOf = time.Now()
 	}
-	asOfDate := asOf.UTC().Format("2006-01-02")
+	asOfDate := asOf.Format("2006-01-02")
 	idx := indexRates(b.Rates)
 	for _, peer := range peers {
 		for _, r := range peer.Rates {

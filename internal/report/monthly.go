@@ -34,7 +34,7 @@ func MonthlyActual(b store.Bundle, peers []store.Bundle, asOf time.Time) []Month
 	if asOf.IsZero() {
 		asOf = time.Now()
 	}
-	asOfDate := asOf.UTC().Format("2006-01-02")
+	asOfDate := asOf.Format("2006-01-02")
 	earliest, lastEntry := "", ""
 	for _, e := range b.Entries {
 		if earliest == "" || e.WorkDate < earliest {
@@ -131,9 +131,9 @@ func withMonth(p MonthPoint, ym string) MonthPoint {
 	return p
 }
 
-// earlier は a と b のうち早い方です。
+// earlier は a と b のうち、それぞれの時間帯の日付が早い方です。
 func earlier(a, b time.Time) time.Time {
-	if a.Before(b) {
+	if a.Format("2006-01-02") < b.Format("2006-01-02") {
 		return a
 	}
 	return b

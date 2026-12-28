@@ -67,6 +67,8 @@ func (s *Server) handleProjectCreate(w http.ResponseWriter, r *http.Request) {
 	me := personFrom(r)
 	managerIDs := withDefaultManager(r.Form["manager_id"], me)
 	failPage := projectPage{base: s.page(w, r, "projects.new_title"), Project: project, Lines: forms, IsNew: true}
+	// 出し直した作成画面で言語を切り替えたら、一覧ではなく作成画面へ戻す。
+	failPage.Path = "/projects/new"
 	if msg != "" {
 		s.renderProject(w, r, failPage, http.StatusBadRequest, msg)
 		return
@@ -260,7 +262,7 @@ func (s *Server) readProject(r *http.Request, id string) (store.Project, []store
 	var lines []store.LineWrite
 	for i := range forms {
 		form := &forms[i]
-		emptyLine := form.ProcessID == "" && form.Start == "" && form.End == "" && form.Budget == "" && !hasNamedTask(form.Tasks)
+		emptyLine := form.ProcessID == "" && form.Start == "" && form.End == "" && form.Budget == "" && !hasTaskInput(form.Tasks)
 		if emptyLine {
 			continue
 		}
@@ -290,6 +292,10 @@ func (s *Server) readProject(r *http.Request, id string) (store.Project, []store
 		var taskSum int64
 		for _, task := range form.Tasks {
 			if stringsTrim(task.Name) == "" {
+				// 名前だけ空の行を黙って捨てると、見積や備考が消えたことに気付けない。
+				if hasTaskInput([]taskForm{task}) {
+					msg = firstMsg(msg, s.T(r, "projects.task_name_required"))
+				}
 				continue
 			}
 			if m := limitRunes(s.locale(r), stringsTrim(task.Name), s.T(r, "projects.task_name"), 128); m != "" {
@@ -467,9 +473,10 @@ func projectSaveWarning(loc *i18n.Locale, err error) string {
 	return ""
 }
 
-func hasNamedTask(tasks []taskForm) bool {
+// hasTaskInput は tasks に、名前・備考・見積のどれかが入った行があれば真です。
+func hasTaskInput(tasks []taskForm) bool {
 	for _, task := range tasks {
-		if stringsTrim(task.Name) != "" {
+		if stringsTrim(task.Name) != "" || stringsTrim(task.Remarks) != "" || stringsTrim(task.Days) != "" {
 			return true
 		}
 	}

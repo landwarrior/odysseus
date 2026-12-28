@@ -90,18 +90,6 @@ func parseOptionalPersonDays(loc *i18n.Locale, raw string, standardMinutes int64
 	return minutes, ""
 }
 
-// parseRequiredHours は raw を、0 より大きい分にします。空や 0 はエラーです。
-func parseRequiredHours(loc *i18n.Locale, raw string) (int64, string) {
-	minutes, err := calc.ParseHours(raw)
-	if err != nil || minutes <= 0 {
-		return 0, loc.T("validate.planned_hours_required")
-	}
-	if minutes > 100000*60 {
-		return 0, loc.T("validate.planned_hours_too_large")
-	}
-	return minutes, ""
-}
-
 // passwordIssue は password の長さを見ます。required が偽で空なら問題なしです。
 // 短い、または bcrypt が扱える 72 バイトを超えるときは loc の言語のメッセージを返します。
 func passwordIssue(loc *i18n.Locale, password string, required bool) string {

@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
+	"strings"
 	"time"
 
 	"odysseus/internal/calc"
@@ -45,18 +47,26 @@ type timeProjectGroup struct {
 	Processes   []timeProcessGroup
 }
 
+// timeDay は表示日の曜日です。Class は文字色で、カレンダーと同じく日曜と祝日・休業日は赤、土曜は青、平日は空です。
+type timeDay struct {
+	Weekday string
+	Class   string
+	Holiday string // 祝日・休業日の名称。登録が無いか、名称が空なら空。
+}
+
 // timePage は横断の日次実績入力です。Cells はフォームの日付に既にある時間です（キーは Columns.Key）。
 type timePage struct {
 	base
-	Date          string
-	PrevDate      string
-	NextDate      string
-	PersonID      string
-	People        []timePerson
-	ShowPerson    bool
-	CanPickPerson bool
-	Groups        []timeProjectGroup
-	Columns       []timeColumn
+	Date           string
+	Day            timeDay
+	PrevDate       string
+	NextDate       string
+	PersonID       string
+	People         []timePerson
+	ShowPerson     bool
+	CanPickPerson  bool
+	Groups         []timeProjectGroup
+	Columns        []timeColumn
 	Cells          map[string]string
 	DayTotal       string
 	HiddenDayTotal string // フォームに出ない同日実績。JS の合計に足す。
@@ -67,7 +77,7 @@ type timePage struct {
 
 // handleTime は横断の実績入力画面を出します。
 func (s *Server) handleTime(w http.ResponseWriter, r *http.Request) {
-	page, ok := s.prepareTime(w, r, "")
+	page, _, ok := s.timeContext(w, r)
 	if !ok {
 		return
 	}
@@ -99,6 +109,7 @@ func (s *Server) handleTimeProjectRedirect(w http.ResponseWriter, r *http.Reques
 
 // handleTimeSave はフォームの日付と、全案件のタスク（または工程）ごとの時間を保存します。
 // 空欄と 0 は削除、1 日の合計が 24 時間を超える入力と期間外の入力は拒否します。
+// フォームに無かった欄の実績は変えません。
 func (s *Server) handleTimeSave(w http.ResponseWriter, r *http.Request) {
 	page, columns, ok := s.timeContext(w, r)
 	if !ok {
@@ -112,26 +123,43 @@ func (s *Server) handleTimeSave(w http.ResponseWriter, r *http.Request) {
 		s.render(w, http.StatusBadRequest, "time_form", page)
 		return
 	}
+	page.Date = date
+	// 入力エラーで出し直すときに、打った値を残す。
+	known := map[string]bool{}
+	for _, column := range columns {
+		key := "minutes_" + column.Key
+		known[key] = true
+		if _, sent := r.Form[key]; sent {
+			page.Cells[column.Key] = r.FormValue(key)
+		}
+	}
+	// 画面を開いている間に案件の完了やタスクの追加があると、送られた欄が今の欄に無いことがある。
+	// 黙って捨てると登録できたように見えるので、確かめてもらう。
+	for key := range r.Form {
+		if strings.HasPrefix(key, "minutes_") && !known[key] && formText(r, key) != "" {
+			page.Warn = s.T(r, "time.fields_changed")
+			s.render(w, http.StatusBadRequest, "time_form", page)
+			return
+		}
+	}
 	var cells []store.DayCell
 	var dayTotal int64
-	visible := map[string]bool{}
+	submitted := map[string]bool{}
 	for _, column := range columns {
-		visible[column.AssignmentID] = true
-		raw := r.FormValue("minutes_" + column.Key)
-		var minutes int64
-		if raw != "" {
-			parsed, errText := parseOptionalHours(s.locale(r), raw)
-			if errText != "" {
-				page.Date = date
-				page.Warn = s.T(r, "time.column_error", "label", column.Label, "error", errText)
-				s.render(w, http.StatusBadRequest, "time_form", page)
-				return
-			}
-			minutes = parsed
+		key := "minutes_" + column.Key
+		// フォームに無かった欄は、空欄（削除）とはみなさず触らない。
+		if _, sent := r.Form[key]; !sent {
+			continue
+		}
+		submitted[entryKey(column.AssignmentID, column.TaskID, false)] = true
+		minutes, errText := parseOptionalHours(s.locale(r), r.FormValue(key))
+		if errText != "" {
+			page.Warn = s.T(r, "time.column_error", "label", column.Label, "error", errText)
+			s.render(w, http.StatusBadRequest, "time_form", page)
+			return
 		}
 		inRange := date >= column.StartDate && date <= column.EndDate
 		if minutes > 0 && !inRange {
-			page.Date = date
 			page.Warn = s.T(r, "time.out_of_range", "label", column.Label, "from", column.StartDate, "to", column.EndDate)
 			s.render(w, http.StatusBadRequest, "time_form", page)
 			return
@@ -143,15 +171,14 @@ func (s *Server) handleTimeSave(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 	}
-	// 代行時は担当案件以外の欄がフォームに出ない。同じ日の他案件実績も 24 時間上限に含める。
-	other, err := s.hiddenDayMinutes(r.Context(), page.PersonID, date, visible)
+	// 代行時の担当外の案件や、完了した案件の欄はフォームに出ない。同じ日のその実績も 24 時間上限に含める。
+	other, err := s.hiddenDayMinutes(r.Context(), page.PersonID, date, submitted)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	dayTotal += other
 	if dayTotal > 24*60 {
-		page.Date = date
 		page.Warn = s.T(r, "time.day_limit")
 		s.render(w, http.StatusBadRequest, "time_form", page)
 		return
@@ -163,16 +190,6 @@ func (s *Server) handleTimeSave(w http.ResponseWriter, r *http.Request) {
 	s.redirect(w, r, timeURL(date, page.PersonID), s.T(r, "flash.saved"))
 }
 
-// prepareTime は実績画面の表示データを作り、errMsg を警告として載せます。表示できないときは false です。
-func (s *Server) prepareTime(w http.ResponseWriter, r *http.Request, errMsg string) (timePage, bool) {
-	page, _, ok := s.timeContext(w, r)
-	if !ok {
-		return timePage{}, false
-	}
-	page.Warn = errMsg
-	return page, true
-}
-
 // timeContext は入力対象人材の全アサイン・タスクと、指定日の実績を読みます。
 func (s *Server) timeContext(w http.ResponseWriter, r *http.Request) (timePage, []timeColumn, bool) {
 	me := personFrom(r)
@@ -182,6 +199,11 @@ func (s *Server) timeContext(w http.ResponseWriter, r *http.Request) (timePage, 
 	}
 	canProxy := me.IsAdmin || s.hasManagedProjects(r, me.ID)
 	date, prevDate, nextDate := s.resolveTimeDate(r)
+	day, err := s.timeDay(r, date)
+	if err != nil {
+		s.fail(w, r, err)
+		return timePage{}, nil, false
+	}
 	if len(people) == 0 {
 		// 完了前アサインが無くても、完了案件の実績 Excel は本人（管理者含む）向けに出せる。
 		canExport, err := s.canShowActualExport(r.Context(), me, me.ID, date, false)
@@ -190,7 +212,7 @@ func (s *Server) timeContext(w http.ResponseWriter, r *http.Request) (timePage, 
 			return timePage{}, nil, false
 		}
 		page := timePage{
-			base: s.page(w, r, "time.title"), Date: date, PrevDate: prevDate, NextDate: nextDate,
+			base: s.page(w, r, "time.title"), Date: date, Day: day, PrevDate: prevDate, NextDate: nextDate,
 			PersonID: me.ID, ShowPerson: canProxy,
 			CanExport: canExport, ExportMonth: date[:7],
 		}
@@ -200,7 +222,7 @@ func (s *Server) timeContext(w http.ResponseWriter, r *http.Request) (timePage, 
 	}
 	personID, ok := resolveTimePerson(me, people, r)
 	if !ok {
-		s.redirectWarn(w, r, "/time", s.T(r, "time.no_assignments"))
+		s.redirectWarn(w, r, "/time", s.T(r, "time.person_unavailable"))
 		return timePage{}, nil, false
 	}
 	allAssignments, err := s.store.ListPersonOpenAssignments(r.Context(), personID)
@@ -220,7 +242,7 @@ func (s *Server) timeContext(w http.ResponseWriter, r *http.Request) (timePage, 
 			return timePage{}, nil, false
 		}
 		page := timePage{
-			base: s.page(w, r, "time.title"), Date: date, PrevDate: prevDate, NextDate: nextDate,
+			base: s.page(w, r, "time.title"), Date: date, Day: day, PrevDate: prevDate, NextDate: nextDate,
 			PersonID: personID, People: people, ShowPerson: canProxy, CanPickPerson: canProxy && len(people) > 1,
 			CanExport: canExport, ExportMonth: date[:7],
 		}
@@ -238,12 +260,8 @@ func (s *Server) timeContext(w http.ResponseWriter, r *http.Request) (timePage, 
 	monthEnd, _ := time.Parse("2006-01-02", monthStart)
 	monthUntil := monthEnd.AddDate(0, 1, 0).Format("2006-01-02")
 
-	// 画面の入力欄は絞り込み後だが、日次合計と日付リンクは対象者の全完了前アサイン分を使う。
-	allIDs := make([]string, len(allAssignments))
-	for i, a := range allAssignments {
-		allIDs[i] = a.ID
-	}
-	entries, err := s.store.ListEntries(r.Context(), allIDs, monthStart, monthUntil)
+	// 画面の入力欄は絞り込み後だが、日次合計と日付リンクは対象者の全案件（完了も含む）の実績を使う。
+	entries, err := s.store.ListPersonActualEntries(r.Context(), personID, monthStart, monthUntil)
 	if err != nil {
 		s.fail(w, r, err)
 		return timePage{}, nil, false
@@ -286,15 +304,41 @@ func (s *Server) timeContext(w http.ResponseWriter, r *http.Request) (timePage, 
 		return timePage{}, nil, false
 	}
 	page := timePage{
-		base: s.page(w, r, "time.title"), Date: date, PrevDate: prevDate, NextDate: nextDate,
+		base: s.page(w, r, "time.title"), Date: date, Day: day, PrevDate: prevDate, NextDate: nextDate,
 		PersonID: personID, People: people,
 		ShowPerson: canProxy || len(people) > 1, CanPickPerson: canProxy && len(people) > 1,
 		Groups: groups, Columns: columns, Cells: cells,
 		DayTotal: calc.FormatHours(dayMinutes), HiddenDayTotal: calc.FormatHours(hiddenMinutes),
 		SavedDates: savedDates,
-		CanExport: canExport, ExportMonth: date[:7],
+		CanExport:  canExport, ExportMonth: date[:7],
 	}
 	return page, columns, true
+}
+
+// timeDay は date（YYYY-MM-DD）の曜日と文字色を返します。
+func (s *Server) timeDay(r *http.Request, date string) (timeDay, error) {
+	t, err := time.Parse("2006-01-02", date)
+	if err != nil {
+		return timeDay{}, err
+	}
+	day := timeDay{Weekday: s.T(r, "weekday."+strconv.Itoa(int(t.Weekday())))}
+	switch t.Weekday() {
+	case time.Sunday:
+		day.Class = "day-off"
+	case time.Saturday:
+		day.Class = "day-sat"
+	}
+	holidays, err := s.store.ListHolidays(r.Context())
+	if err != nil {
+		return timeDay{}, err
+	}
+	for _, h := range holidays {
+		if h.Date == date {
+			day.Class, day.Holiday = "day-off", h.Name
+			break
+		}
+	}
+	return day, nil
 }
 
 // timePeople は実績入力の人材候補です。
@@ -328,7 +372,7 @@ func (s *Server) timePeople(w http.ResponseWriter, r *http.Request, me *store.Pe
 		return nil, err
 	}
 	if len(assigns) > 0 {
-		byID[me.ID] = timePerson{ID: me.ID, Code: me.Code, Name: me.Name}
+		byID[me.ID] = timePerson{ID: me.ID, Code: me.Code, Name: me.FullName()}
 	}
 	if len(byID) == 0 {
 		return nil, nil
@@ -375,35 +419,22 @@ func (s *Server) filterTimeAssignments(r *http.Request, me *store.Person, person
 	return out, nil
 }
 
-// hiddenDayMinutes は、visible に無い完了前アサインについて、date に既にある実績分の合計を返します。
-// 責任者の代行保存で、フォームに出ていない他案件分を 24 時間上限へ加算するために使います。
-func (s *Server) hiddenDayMinutes(ctx context.Context, personID, date string, visible map[string]bool) (int64, error) {
-	assignments, err := s.store.ListPersonOpenAssignments(ctx, personID)
-	if err != nil {
-		return 0, err
-	}
-	var ids []string
-	for _, a := range assignments {
-		if visible[a.ID] {
-			continue
-		}
-		ids = append(ids, a.ID)
-	}
-	if len(ids) == 0 {
-		return 0, nil
-	}
+// hiddenDayMinutes は、personID の date の実績のうち、submitted（entryKey のキー）に無いものの合計（分）です。
+// フォームに出ていない他案件や完了案件の分を、24 時間上限へ加算するために使います。
+func (s *Server) hiddenDayMinutes(ctx context.Context, personID, date string, submitted map[string]bool) (int64, error) {
 	day, err := time.Parse("2006-01-02", date)
 	if err != nil {
 		return 0, err
 	}
-	until := day.AddDate(0, 0, 1).Format("2006-01-02")
-	entries, err := s.store.ListEntries(ctx, ids, date, until)
+	entries, err := s.store.ListPersonActualEntries(ctx, personID, date, day.AddDate(0, 0, 1).Format("2006-01-02"))
 	if err != nil {
 		return 0, err
 	}
 	var sum int64
 	for _, entry := range entries {
-		sum += entry.Minutes
+		if !submitted[entryKey(entry.AssignmentID, entry.TaskID, false)] {
+			sum += entry.Minutes
+		}
 	}
 	return sum, nil
 }
@@ -507,6 +538,7 @@ func entryKey(assignmentID, taskID string, asLegacy bool) string {
 
 // resolveTimePerson は実績入力の対象人材を決めます。
 // 候補 people のうち、クエリ person またはフォーム person_id を使い、無ければ本人（候補にあれば）、それも無ければ先頭です。
+// 登録（POST）で指定された人が候補にいないときは、別の人にせず false です。
 // 候補に載らない人は選べません（管理者・責任者・メンバーの差は timePeople 側で付けます）。
 func resolveTimePerson(me *store.Person, people []timePerson, r *http.Request) (string, bool) {
 	if len(people) == 0 {
@@ -528,6 +560,10 @@ func resolveTimePerson(me *store.Person, people []timePerson, r *http.Request) (
 	}
 	if requested != "" && has(requested) {
 		return requested, true
+	}
+	// 登録のときに別の人へ切り替えると、その人の実績を書き換えてしまうので、切り替えずに断る。
+	if requested != "" && r.Method == http.MethodPost {
+		return "", false
 	}
 	if has(me.ID) {
 		return me.ID, true

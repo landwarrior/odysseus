@@ -1,26 +1,26 @@
-/* 色は schedule_manager のライト／ダークに揃える */
+/* 色は schedule_manager のライト／ダークが元。ライトはまぶしさを抑えるため、背景を元より暗くしてある */
 :root {
-  --bg: #e0e0e0;
-  --paper: #efefef;
+  --bg: #d6d6d6;
+  --paper: #e4e4e4;
   --ink: #1a1a1a;
-  --muted: #666666;
-  --line: #bdbdbd;
-  --accent: #2563eb;
+  --muted: #595959;
+  --line: #adadad;
+  --accent: #1d4ed8;
   /* ライトはリンクを明るく、塗りボタンは少し暗くする */
-  --link-hover: #3b82f6;
+  --link-hover: #2563eb;
   --button-bg: #2563eb;
   --button-text: #ffffff;
   --button-border: #2563eb;
   --button-hover-bg: #1d4ed8;
   --button-hover-border: #1d4ed8;
-  --warn: #b45309;
-  --danger: #b91c1c;
+  --warn: #92400e;
+  --danger: #a91919;
   --danger-button-bg: #b91c1c;
   --danger-hover: #991b1b;
-  --secondary-hover: #d7e6ff;
+  --secondary-hover: #c8daf6;
   --header-bg: #2f2f2f;
   --header-fg: #ffffff;
-  --field: #f5f5f5;
+  --field: #ececec;
   --flash-bg: #dcfce7;
   --flash-fg: #166534;
   --warn-bg: #fef3c7;
@@ -28,12 +28,12 @@
   --error-bg: #fef2f2;
   --danger-line: #fecaca;
   --over-bg: #fecaca;
-  --check-border: #bdbdbd;
+  --check-border: #adadad;
   --shadow: rgba(0, 0, 0, 0.16);
-  /* グラフの系列色。背景 --paper で色覚の差を検証済み（ライト #efefef） */
-  --series-1: #257de0;
-  --series-2: #f47230;
-  --meter-track: #cfe0f6;
+  /* グラフの系列色。背景 --paper で色覚の差を検証済み（ライト #e4e4e4） */
+  --series-1: #1f74d4;
+  --series-2: #d9581a;
+  --meter-track: #bcd2ee;
   /* 端末にあるフォントだけ使う。英字は Nunito→Roboto→Segoe UI、日本語は Noto Sans JP */
   --font-ui: "Nunito", "Roboto", "Segoe UI", "Noto Sans JP", sans-serif;
   color-scheme: light;
@@ -1430,11 +1430,11 @@ label.process-name.field input {
   --phase-rose-text: #9d174d;
   --phase-yellow-bg: #fef3c7;
   --phase-yellow-text: #92400e;
-  --current-col-bg: #d5ddec;
+  --current-col-bg: #cad3e4;
   --current-col-tint: rgba(37, 99, 235, 0.07);
-  --sticky-bg: #e8e8e8;
-  --thead-bg: #d6d6d6;
-  --month-head-bg: #cfcfcf;
+  --sticky-bg: #dcdcdc;
+  --thead-bg: #cccccc;
+  --month-head-bg: #c4c4c4;
   --project-divider: #8a8a8a;
   --cap-warn-bg: #fef3c7;
   --cap-warn-text: #92400e;
@@ -1804,7 +1804,7 @@ ul.schedule-toolbar-notes {
   position: absolute;
   top: 0;
   left: 0.28rem;
-  z-index: 1;
+  z-index: 2;
   transform: translateY(-50%);
   padding: 0 0.18rem;
   background: var(--surface, var(--sticky-bg));
@@ -1845,15 +1845,15 @@ ul.schedule-toolbar-notes {
   background: var(--phase-yellow-bg);
   color: var(--phase-yellow-text);
 }
-/* 工程キャパ超過は入力欄（実績モードは表示欄）だけ色を変え、旬セルの工程色は残す */
+/* 工程キャパ超過は入力欄（実績モードは実績のある表示欄）だけ色を変え、旬セルの工程色は残す */
 .schedule-table:not(.schedule-detail) td.phase-cell.cap-warn .effort-input,
-.schedule-table:not(.schedule-detail) td.phase-cell.cap-warn .effort-display {
+.schedule-table:not(.schedule-detail) td.phase-cell.cap-warn .effort-display:not(:empty) {
   background: var(--cap-warn-bg);
   color: var(--cap-warn-text);
   font-weight: 700;
 }
 .schedule-table:not(.schedule-detail) td.phase-cell.cap-over .effort-input,
-.schedule-table:not(.schedule-detail) td.phase-cell.cap-over .effort-display {
+.schedule-table:not(.schedule-detail) td.phase-cell.cap-over .effort-display:not(:empty) {
   background: var(--over-bg);
   color: var(--danger);
   font-weight: 700;
@@ -1884,6 +1884,10 @@ ul.schedule-toolbar-notes {
   z-index: 1;
   color: var(--ink);
   font-weight: 700;
+}
+/* 実績が無くても1行分の高さを保つ。潰れると割当ラベルがセルの中央まで下がる */
+.schedule-table.actual-mode .effort-display:empty::before {
+  content: "\200b";
 }
 .schedule-table.actual-mode .phase-cell.active .effort-display {
   color: inherit;
@@ -2011,8 +2015,8 @@ main.time-page .time-date-nav:focus-visible {
   z-index: 2;
 }
 main.time-page .time-date-field {
-  width: 9.75rem;
-  flex: 0 0 9.75rem;
+  width: 11.5rem;
+  flex: 0 0 11.5rem;
   z-index: 1;
 }
 main.time-page .time-date-field:focus-within {
@@ -2021,6 +2025,20 @@ main.time-page .time-date-field:focus-within {
 main.time-page .time-date-field > input {
   border-radius: 0;
 }
+/* 曜日は入力欄の中、日付のすぐ後ろに重ねる。10ch は YYYY-MM-DD の文字数で、ハイフンが数字より狭い分がすき間になる */
+main.time-page .time-weekday {
+  position: absolute;
+  left: calc(0.55rem + 1px + 10ch);
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  padding-top: 0.6rem;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+main.time-page .day-sat > :is(input, .time-weekday) { color: var(--accent); }
+main.time-page .day-off > :is(input, .time-weekday) { color: var(--danger); }
 main.time-page .time-person-field {
   flex: 1 1 0;
   min-width: 0;
@@ -2203,6 +2221,21 @@ main.time-page .time-export .note {
 @media (max-width: 28rem) {
   main.time-page .time-toolbar-row {
     flex-wrap: wrap;
+  }
+  main.time-page .time-date-group {
+    flex: 1 1 100%;
+  }
+  main.time-page .time-date-field {
+    flex: 1 1 11.5rem;
+    min-width: 11.5rem;
+  }
+  /* 英語の長いボタンは折り返し、日付が切れないようにする */
+  main.time-page .time-date-nav {
+    flex: 0 1 auto;
+    white-space: normal;
+    overflow-wrap: normal;
+    text-align: center;
+    line-height: 1.2;
   }
   main.time-page .time-person-field {
     flex: 1 1 100%;

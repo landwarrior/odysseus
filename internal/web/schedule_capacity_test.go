@@ -37,7 +37,7 @@ func TestAccumulateScheduleActualsSkipsZeroRate(t *testing.T) {
 // 割当済列の実績分子は表示期間外も含めた全期間合計であること（割当合計と同じ扱い）。
 func TestAccumulateScheduleActualsTotalsIgnoreDisplayWindow(t *testing.T) {
 	entries := []store.TimeEntry{
-		{AssignmentID: "bill", TaskID: "t1", WorkDate: "2026-01-05", Minutes: 480},  // 表示外
+		{AssignmentID: "bill", TaskID: "t1", WorkDate: "2026-01-05", Minutes: 480}, // 表示外
 		{AssignmentID: "bill", TaskID: "t1", WorkDate: "2026-11-05", Minutes: 240}, // 表示内想定
 		{AssignmentID: "bill", TaskID: "", WorkDate: "2026-12-20", Minutes: 120},   // 表示外
 	}

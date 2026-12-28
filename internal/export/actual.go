@@ -105,15 +105,9 @@ func BuildActualMonth(personCode, personName, yearMonth string, days []string, e
 		}
 		return a.name < b.name
 	})
+	// 工程とタスクは entries の並び（マスタとプロジェクト編集の並び順）のままにします。
 	sort.SliceStable(detailOrder, func(i, j int) bool {
-		a, b := details[detailOrder[i]], details[detailOrder[j]]
-		if a.code != b.code {
-			return a.code < b.code
-		}
-		if a.process != b.process {
-			return a.process < b.process
-		}
-		return a.task < b.task
+		return details[detailOrder[i]].code < details[detailOrder[j]].code
 	})
 
 	out := ActualMonth{

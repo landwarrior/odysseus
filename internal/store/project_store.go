@@ -270,14 +270,14 @@ func replaceManagersTx(ctx context.Context, tx *db.Tx, projectID string, personI
 // ListAssigneesOnManagedProjects は personID が責任者の完了前案件にアサインがある人材を返します。
 func (s *Store) ListAssigneesOnManagedProjects(ctx context.Context, personID string) ([]OpenAssignee, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT DISTINCT person.id, person.code, person.name
+		SELECT DISTINCT person.id, person.code, `+personFullName+`
 		FROM person
 		JOIN assignment a ON a.person_id = person.id
 		JOIN project_process pp ON pp.id = a.project_process_id
 		JOIN project ON project.id = pp.project_id
 		JOIN project_manager pm ON pm.project_id = project.id
 		WHERE pm.person_id = ? AND project.status <> 'closed'
-		ORDER BY person.code, person.name`, personID)
+		ORDER BY person.code`, personID)
 	if err != nil {
 		return nil, err
 	}
@@ -314,18 +314,6 @@ func (s *Store) ListAssignmentsByProject(ctx context.Context, projectID string) 
 	rows, err := s.db.Query(ctx, assignmentSelect+`
 		WHERE pp.project_id = ?
 		ORDER BY process.sort_order, process.name, person.code`, projectID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	return scanAssignments(rows)
-}
-
-// ListPersonAssignments は projectID のうち、personID 本人のアサインだけを返します。
-func (s *Store) ListPersonAssignments(ctx context.Context, projectID, personID string) ([]Assignment, error) {
-	rows, err := s.db.Query(ctx, assignmentSelect+`
-		WHERE pp.project_id = ? AND a.person_id = ?
-		ORDER BY process.sort_order, process.name`, projectID, personID)
 	if err != nil {
 		return nil, err
 	}
@@ -391,16 +379,16 @@ func RateKindOK(kind string, rate Rate, hasRate bool) bool {
 	}
 }
 
-// RatePositive は kind に合う単価が設定済みかつ 0 円超のとき true です。
+// RateIsZero は kind に合う単価が 0 円に設定されているとき true です。未設定なら false です。
 // 0 円単価（OJT など）はアサイン可能でも、スケジュールのキャパと実績表示には含めません。
-func RatePositive(kind string, rate Rate, hasRate bool) bool {
+func RateIsZero(kind string, rate Rate, hasRate bool) bool {
 	if !RateKindOK(kind, rate, hasRate) {
 		return false
 	}
 	if kind == RateKindMonthly {
-		return *rate.MonthlyYen > 0
+		return *rate.MonthlyYen == 0
 	}
-	return *rate.HourlyYen > 0
+	return *rate.HourlyYen == 0
 }
 
 // HasPersonActualEntries は personID に from 以上 until 未満の実績が1件でもあれば真です。
@@ -434,9 +422,10 @@ func (s *Store) HasPersonActualEntries(ctx context.Context, personID, from, unti
 
 // ListPersonActualEntries は personID の実績を、案件・工程・タスク名付きで返します。
 // from 以上 until 未満の作業日に限ります。完了案件も含みます。
+// 並びは案件番号、工程とタスクの並び順、作業日です。タスク未分割の実績は工程の最後です。
 func (s *Store) ListPersonActualEntries(ctx context.Context, personID, from, until string) ([]ActualEntry, error) {
 	query := `
-		SELECT project.id, project.code, project.name, process.name,
+		SELECT a.id, project.id, project.code, project.name, process.name,
 			COALESCE(t.id, ''), COALESCE(t.name, ''), e.work_date, e.minutes
 		FROM time_entry e
 		JOIN assignment a ON a.id = e.assignment_id
@@ -454,7 +443,8 @@ func (s *Store) ListPersonActualEntries(ctx context.Context, personID, from, unt
 		query += ` AND e.work_date < ?`
 		args = append(args, until)
 	}
-	query += ` ORDER BY project.code, process.sort_order, process.name, t.sort_order, t.name, e.work_date`
+	query += ` ORDER BY project.code, process.sort_order, process.name,
+		CASE WHEN t.id IS NULL THEN 1 ELSE 0 END, t.sort_order, t.name, e.work_date`
 	rows, err := s.db.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
@@ -464,7 +454,7 @@ func (s *Store) ListPersonActualEntries(ctx context.Context, personID, from, unt
 	for rows.Next() {
 		var e ActualEntry
 		if err := rows.Scan(
-			&e.ProjectID, &e.ProjectCode, &e.ProjectName, &e.ProcessName,
+			&e.AssignmentID, &e.ProjectID, &e.ProjectCode, &e.ProjectName, &e.ProcessName,
 			&e.TaskID, &e.TaskName, &e.WorkDate, &e.Minutes,
 		); err != nil {
 			return nil, err
@@ -595,13 +585,13 @@ func (s *Store) ListPersonOpenAssignments(ctx context.Context, personID string) 
 // ListAssigneesOnOpenProjects は完了前案件にアサインがある人材を、コード順で返します。
 func (s *Store) ListAssigneesOnOpenProjects(ctx context.Context) ([]OpenAssignee, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT DISTINCT person.id, person.code, person.name
+		SELECT DISTINCT person.id, person.code, `+personFullName+`
 		FROM person
 		JOIN assignment a ON a.person_id = person.id
 		JOIN project_process pp ON pp.id = a.project_process_id
 		JOIN project ON project.id = pp.project_id
 		WHERE project.status <> 'closed'
-		ORDER BY person.code, person.name`)
+		ORDER BY person.code`)
 	if err != nil {
 		return nil, err
 	}
@@ -626,23 +616,6 @@ func (s *Store) ListAssignedProjects(ctx context.Context, personID string) ([]Pr
 		JOIN assignment a ON a.project_process_id = pp.id
 		WHERE a.person_id = ? AND p.status <> 'closed'
 		ORDER BY p.code`, personID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	return scanProjects(rows)
-}
-
-// ListOpenProjectsWithAssignments はアサインがあり、まだ完了していない案件を返します。
-// 管理者が他人の実績を入れるときの一覧に使います。
-func (s *Store) ListOpenProjectsWithAssignments(ctx context.Context) ([]Project, error) {
-	rows, err := s.db.Query(ctx, `
-		SELECT DISTINCT p.id, p.code, p.name, p.order_amount, p.start_date, p.end_date, p.status
-		FROM project p
-		JOIN project_process pp ON pp.project_id = p.id
-		JOIN assignment a ON a.project_process_id = pp.id
-		WHERE p.status <> 'closed'
-		ORDER BY p.code`)
 	if err != nil {
 		return nil, err
 	}
@@ -889,10 +862,13 @@ const lineSelect = `
 	FROM project_process pp
 	JOIN process ON process.id = pp.process_id`
 
+// personFullName は Person.FullName と同じ、姓と名を空白でつないだ表示名の SQL です。
+const personFullName = `CASE WHEN person.name_kana = '' THEN person.name ELSE person.name || ' ' || person.name_kana END`
+
 const assignmentSelect = `
 	SELECT a.id, a.project_process_id, pp.project_id, project.code, project.name, process.name,
 		a.person_id, person.code,
-		CASE WHEN person.name_kana = '' THEN person.name ELSE person.name || ' ' || person.name_kana END,
+		` + personFullName + `,
 		a.role_id, role.name, a.start_date, a.end_date, a.rate_kind
 	FROM assignment a
 	JOIN project_process pp ON pp.id = a.project_process_id

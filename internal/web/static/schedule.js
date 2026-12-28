@@ -63,6 +63,13 @@
     syncEffortStyle(field);
   }
 
+  // toTenths は人日の文字を 0.1 人日の個数にします。小数のままだと 7 × 0.8 などの誤差で判定がサーバとずれるためです。
+  function toTenths(value) {
+    const number = Number(value || 0);
+    return Number.isNaN(number) ? 0 : Math.round(number * 10);
+  }
+
+  // capacityLoadClass の allocated と capacity は 0.1 人日の個数です。サーバの capacityLoadClass と同じ判定です。
   function capacityLoadClass(allocated, capacity) {
     if (capacity <= 0) {
       return allocated > 0 ? "cap-over" : "";
@@ -70,7 +77,7 @@
     if (allocated >= capacity) {
       return "cap-over";
     }
-    if (allocated >= capacity * 0.8) {
+    if (allocated * 10 >= capacity * 8) {
       return "cap-warn";
     }
     return "";
@@ -84,11 +91,9 @@
     if (!cell) {
       return;
     }
-    const allocated = Number(input.value || 0);
-    const capacity = Number(input.dataset.capacity || 0);
     const heads = Number(input.dataset.capHeads || 0);
     cell.classList.remove("cap-warn", "cap-over");
-    const cls = capacityLoadClass(Number.isNaN(allocated) ? 0 : allocated, capacity);
+    const cls = capacityLoadClass(toTenths(input.value), toTenths(input.dataset.capacity));
     if (cls) {
       cell.classList.add(cls);
     }
@@ -355,15 +360,18 @@
       return;
     }
     const processTotals = {};
-    table.querySelectorAll(".effort-input").forEach((input) => {
-      const key = `${input.dataset.ym}-${input.dataset.decade}`;
-      const value = Number(input.value || 0);
-      processTotals[key] = (processTotals[key] || 0) + (Number.isNaN(value) ? 0 : value);
+    // 編集できない案件（責任者の担当外）には入力欄が無いので、表示だけのセルも数える。
+    table.querySelectorAll("tbody .effort-field").forEach((field) => {
+      const input = field.querySelector(".effort-input");
+      const source = input || field;
+      const key = `${source.dataset.ym}-${source.dataset.decade}`;
+      const value = input ? input.value : field.querySelector(".effort-plan")?.textContent;
+      processTotals[key] = (processTotals[key] || 0) + toTenths(value);
     });
     table.querySelectorAll("[data-period-allocated]").forEach((cell) => {
       const key = cell.getAttribute("data-period-allocated");
       const allocated = processTotals[key] || 0;
-      const text = formatSum(allocated);
+      const text = formatSum(allocated / 10);
       const single = cell.querySelector(".sum-single");
       const den = cell.querySelector(".sum-den");
       if (single || den) {
@@ -376,16 +384,10 @@
       } else {
         cell.textContent = text;
       }
-      const capacity = Number(cell.dataset.capacity || 0);
       cell.classList.remove("cap-warn", "cap-over");
-      if (capacity <= 0) {
-        if (allocated > 0) {
-          cell.classList.add("cap-over");
-        }
-      } else if (allocated >= capacity) {
-        cell.classList.add("cap-over");
-      } else if (allocated >= capacity * 0.8) {
-        cell.classList.add("cap-warn");
+      const cls = capacityLoadClass(allocated, toTenths(cell.dataset.capacity));
+      if (cls) {
+        cell.classList.add(cls);
       }
     });
   }
