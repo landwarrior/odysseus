@@ -211,7 +211,6 @@ const (
 )
 
 // Assignment は工程に人を割り当てた1件です。
-// PlannedCostYen は請負向けの保存予定原価です（単価変更では自動更新しません）。準委任は 0 で、予実側の受注金額比按分が正です。
 // RateKind は hourly（請負）または monthly（準委任）です。
 type Assignment struct {
 	ID               string
@@ -228,7 +227,6 @@ type Assignment struct {
 	StartDate        string
 	EndDate          string
 	RateKind         string
-	PlannedCostYen   int64
 }
 
 // OpenAssignee は完了前案件にアサインされている人材です（実績画面の候補）。
@@ -246,7 +244,6 @@ type AssignmentWrite struct {
 	StartDate        string
 	EndDate          string
 	RateKind         string
-	PlannedCostYen   int64
 }
 
 // TimeEntry はアサインに対する1日の実績です。Minutes は 0 より大きい分です。

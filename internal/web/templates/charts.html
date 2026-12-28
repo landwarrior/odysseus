@@ -1,4 +1,4 @@
-{{/* 工程ごとの横棒グラフ。値は barChart（charts.go）で、幅は % の属性で渡す。 */}}
+{{/* 工程・タスクごとの横棒グラフ。値は barChart（charts.go）で、幅は % の属性で渡す。 */}}
 {{define "bar_chart"}}
 <figure class="chart">
   <figcaption class="chart-title">{{.Title}}</figcaption>
@@ -8,9 +8,10 @@
   <svg class="bar-chart" width="100%" height="{{.Height}}" role="group" aria-label="{{.Title}}">
     {{range .Ticks}}<line class="grid" x1="{{pct .Pct}}" x2="{{pct .Pct}}" y1="0" y2="{{$.PlotH}}"></line>{{end}}
     {{range .Rows}}
-    <text class="row-name" x="0" y="{{.NameY}}">{{.Name}}{{if .Flag}}<tspan class="flag" dx="8">{{.Flag}}</tspan>{{end}}</text>
+    {{/* 長い名前を「…」で省略するため、SVG の text ではなく HTML で置く */}}
+    <foreignObject x="0" y="{{.NameY}}" width="100%" height="20"><div class="row-name"><span class="name">{{.Name}}</span>{{if .Flag}}<span class="flag">{{.Flag}}</span>{{end}}</div></foreignObject>
     {{range .Bars}}
-    <g class="bar {{.Class}}" tabindex="0" data-tip-value="{{.TipValue}}" data-tip-label="{{.TipLabel}}" data-tip-series="{{.Class}}" aria-label="{{.TipLabel}} {{.TipValue}}">
+    <g class="bar {{.Class}}" tabindex="0" data-tip-value="{{.TipValue}}" data-tip-label="{{.TipLabel}}" data-tip-series="{{.Class}}"{{if .TipNote}} data-tip-note="{{.TipNote}}"{{end}} aria-label="{{.TipLabel}} {{.TipValue}}{{if .TipNote}} {{.TipNote}}{{end}}">
       {{/* 当たり判定は棒の帯を横いっぱいに取る。短い棒や 0 の棒でもツールチップを出すため */}}
       <rect class="hit" x="0" y="{{.Y}}" width="100%" height="12"></rect>
       <rect class="fill" x="0" y="{{.Y}}" width="{{pct .Pct}}" height="10" rx="4"></rect>
@@ -30,7 +31,7 @@
   <figcaption class="chart-title">{{.Title}}</figcaption>
   {{if .Points}}
   <ul class="chart-legend">
-    <li><span class="line-key series-1"></span>{{t "chart.actual_line"}}</li>
+    <li><span class="line-key series-2"></span>{{t "chart.actual_line"}}</li>
     {{if .HasOrder}}<li><span class="line-key order"></span>{{t "project.order_amount"}}</li>{{end}}
   </ul>
   <div class="line-chart">
@@ -41,12 +42,12 @@
       <svg width="100%" height="{{.PlotH}}" viewBox="0 0 1000 {{.PlotH}}" preserveAspectRatio="none">
         {{range .YTicks}}<line class="grid" x1="0" x2="1000" y1="{{num .Y}}" y2="{{num .Y}}" vector-effect="non-scaling-stroke"></line>{{end}}
         {{if .HasOrder}}<line class="order" x1="0" x2="1000" y1="{{num .OrderY}}" y2="{{num .OrderY}}" vector-effect="non-scaling-stroke"></line>{{end}}
-        <path class="trend series-1" d="{{.Path}}" vector-effect="non-scaling-stroke"></path>
+        <path class="trend series-2" d="{{.Path}}" vector-effect="non-scaling-stroke"></path>
         <line class="crosshair" x1="0" x2="0" y1="0" y2="{{.PlotH}}" vector-effect="non-scaling-stroke"></line>
       </svg>
       {{if .HasOrder}}<text class="order-label" x="0" dx="4" y="{{num .OrderY}}" dy="-6">{{.OrderLabel}}</text>{{end}}
       {{range .Points}}
-      <g class="point series-1" tabindex="0" data-x="{{num .X}}" data-tip-value="{{.Value}}" data-tip-label="{{.Month}}" data-tip-series="series-1" aria-label="{{.Month}} {{.Value}}">
+      <g class="point series-2" tabindex="0" data-x="{{num .X}}" data-tip-value="{{.Value}}" data-tip-label="{{.Month}}" data-tip-series="series-2" aria-label="{{.Month}} {{.Value}}">
         <circle class="dot" cx="{{pct .XPct}}" cy="{{num .Y}}" r="4"></circle>
       </g>
       {{end}}

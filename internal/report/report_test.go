@@ -17,7 +17,7 @@ func TestBuildUsesLatestRateAndGrossMargin(t *testing.T) {
 		Assignments: []store.Assignment{{
 			ID: "a", ProjectProcessID: "l", PersonID: "h", PersonCode: "m01", PersonName: "山田",
 			RoleID: "pg", RoleName: "PG", StartDate: "2026-04-01", EndDate: "2026-04-30",
-			RateKind: store.RateKindHourly, PlannedCostYen: 400000,
+			RateKind: store.RateKindHourly,
 		}},
 		Entries: []store.TimeEntry{{
 			ID: "e", AssignmentID: "a", WorkDate: "2026-04-02", Minutes: 480,
@@ -31,11 +31,8 @@ func TestBuildUsesLatestRateAndGrossMargin(t *testing.T) {
 	if got.ActualCostYen != 40000 {
 		t.Fatalf("actual cost = %d, want 40000 (latest rate 5000, not 3000)", got.ActualCostYen)
 	}
-	if got.RemainingCostYen != 360000 {
-		t.Fatalf("remaining = %d", got.RemainingCostYen)
-	}
-	if got.GrossMargin == nil || *got.GrossMargin != 600000 {
-		t.Fatalf("gross = %v", got.GrossMargin)
+	if got.GrossMargin == nil || *got.GrossMargin != 960000 {
+		t.Fatalf("gross margin = %v", got.GrossMargin)
 	}
 	if !got.ActualKnown || got.UnsetMinutes != 0 {
 		t.Fatalf("known actual: %+v", got)
@@ -45,7 +42,7 @@ func TestBuildUsesLatestRateAndGrossMargin(t *testing.T) {
 	}
 }
 
-// TestBuildBudget は、予算が未入力の工程を予算超過にせず合計にも入れないこと、
+// TestBuildBudget は、予算が未入力の工程を予算超過にしないこと、
 // 0 円と入力した工程は未入力と区別して超過を判定することを確かめます。
 func TestBuildBudget(t *testing.T) {
 	b := store.Bundle{
@@ -66,8 +63,8 @@ func TestBuildBudget(t *testing.T) {
 		})
 	}
 	got := Build(b, time.Time{})
-	if got.BudgetYen != 5000 {
-		t.Fatalf("budget total = %d, want 5000", got.BudgetYen)
+	if !got.HasHourly || got.HasMonthly || got.MonthlyCostYen != 0 {
+		t.Fatalf("hourly only: monthly = %v %d", got.HasMonthly, got.MonthlyCostYen)
 	}
 	if p := got.Processes[0]; p.BudgetYen != nil || p.OverBudget || p.ActualCostYen != 5000 {
 		t.Fatalf("no budget: %+v", p)
@@ -86,7 +83,7 @@ func TestBuildLeavesUnsetRateOutOfYen(t *testing.T) {
 		Lines:   []store.ProcessLine{{ID: "l", ProcessName: "製造", PlannedMinutes: 480}},
 		Assignments: []store.Assignment{{
 			ID: "a", ProjectProcessID: "l", PersonID: "h", RoleID: "pg",
-			RateKind: store.RateKindHourly, PlannedCostYen: 40000,
+			RateKind: store.RateKindHourly,
 		}},
 		Entries: []store.TimeEntry{{ID: "e", AssignmentID: "a", WorkDate: "2026-04-02", Minutes: 60}},
 	}
@@ -99,7 +96,7 @@ func TestBuildLeavesUnsetRateOutOfYen(t *testing.T) {
 	}
 }
 
-func TestBuildTaskActualAndOverPlan(t *testing.T) {
+func TestBuildTaskActual(t *testing.T) {
 	b := store.Bundle{
 		Project: store.Project{ID: "p", Status: "active"},
 		Lines:   []store.ProcessLine{{ID: "l", ProcessName: "製造", PlannedMinutes: 960}},
@@ -109,7 +106,7 @@ func TestBuildTaskActualAndOverPlan(t *testing.T) {
 		},
 		Assignments: []store.Assignment{{
 			ID: "a", ProjectProcessID: "l", PersonID: "h", RoleID: "pg",
-			RateKind: store.RateKindHourly, PlannedCostYen: 80000,
+			RateKind: store.RateKindHourly,
 		}},
 		Entries: []store.TimeEntry{
 			{ID: "e1", AssignmentID: "a", TaskID: "t1", WorkDate: "2026-04-01", Minutes: 600},
@@ -124,14 +121,11 @@ func TestBuildTaskActualAndOverPlan(t *testing.T) {
 	if len(got.Tasks) != 2 {
 		t.Fatalf("tasks = %d", len(got.Tasks))
 	}
-	if !got.Tasks[0].OverPlan || got.Tasks[0].ActualMinutes != 600 {
+	if got.Tasks[0].ActualMinutes != 600 {
 		t.Fatalf("task1: %+v", got.Tasks[0])
 	}
-	if got.Tasks[1].OverPlan || got.Tasks[1].ActualMinutes != 120 {
+	if got.Tasks[1].ActualMinutes != 120 {
 		t.Fatalf("task2: %+v", got.Tasks[1])
-	}
-	if got.Processes[0].OverPlan {
-		t.Fatalf("process over plan = true, actual=%d planned=%d", got.Processes[0].ActualMinutes, got.Processes[0].PlannedMinutes)
 	}
 }
 
@@ -142,7 +136,7 @@ func TestBuildHourlyDespiteMonthlyRate(t *testing.T) {
 		Assignments: []store.Assignment{{
 			ID: "a", ProjectProcessID: "l", PersonID: "h", RoleID: "pg",
 			StartDate: "2026-04-01", EndDate: "2026-04-30",
-			RateKind: store.RateKindHourly, PlannedCostYen: 0,
+			RateKind: store.RateKindHourly,
 		}},
 		Entries: []store.TimeEntry{{
 			ID: "e", AssignmentID: "a", WorkDate: "2026-04-02", Minutes: 60,
@@ -165,7 +159,7 @@ func TestBuildZeroHourlyRate(t *testing.T) {
 		Assignments: []store.Assignment{{
 			ID: "a", ProjectProcessID: "l", PersonID: "h", RoleID: "pg",
 			StartDate: "2026-04-01", EndDate: "2026-04-30",
-			RateKind: store.RateKindHourly, PlannedCostYen: 0,
+			RateKind: store.RateKindHourly,
 		}},
 		Entries: []store.TimeEntry{{
 			ID: "e", AssignmentID: "a", WorkDate: "2026-04-02", Minutes: 120,
@@ -191,7 +185,7 @@ func TestBuildMonthlyActualIgnoresHours(t *testing.T) {
 		Assignments: []store.Assignment{{
 			ID: "a", ProjectProcessID: "l", ProjectID: "p", PersonID: "h", PersonName: "山田",
 			RoleID: "pg", RoleName: "PG", StartDate: "2026-04-01", EndDate: "2026-06-30",
-			RateKind: store.RateKindMonthly, PlannedCostYen: 0,
+			RateKind: store.RateKindMonthly,
 		}},
 		Entries: []store.TimeEntry{{
 			ID: "e", AssignmentID: "a", WorkDate: "2026-04-10", Minutes: 480,
@@ -205,20 +199,20 @@ func TestBuildMonthlyActualIgnoresHours(t *testing.T) {
 	if got.ActualCostYen != 200000 {
 		t.Fatalf("monthly actual = %d, want 200000 (Apr+May)", got.ActualCostYen)
 	}
+	if got.HasHourly || !got.HasMonthly || got.MonthlyCostYen != 200000 {
+		t.Fatalf("monthly part = %v %d, want 200000", got.HasMonthly, got.MonthlyCostYen)
+	}
 	if got.ActualMinutes != 480 {
 		t.Fatalf("minutes still counted = %d", got.ActualMinutes)
 	}
-	if got.RemainingCostYen != 100000 {
-		t.Fatalf("remaining = %d", got.RemainingCostYen)
+	if got.GrossMargin == nil || *got.GrossMargin != 800000 {
+		t.Fatalf("gross margin = %v, want 800000 (June is not deducted yet)", got.GrossMargin)
 	}
 	if got.UnsetMinutes != 0 || !got.ActualKnown {
 		t.Fatalf("known: %+v", got)
 	}
-	if got.Processes[0].PlannedCostYen != 0 || got.Processes[0].ActualCostYen != 0 {
+	if got.Processes[0].ActualCostYen != 0 {
 		t.Fatalf("monthly cost must not sit on process: %+v", got.Processes[0])
-	}
-	if len(got.People) != 1 || got.People[0].PlannedCostYen != 300000 {
-		t.Fatalf("people row: %+v", got.People)
 	}
 }
 
@@ -239,11 +233,8 @@ func TestBuildMonthlyNotDoublePerProcess(t *testing.T) {
 		Rates: []store.Rate{{PersonID: "h", RoleID: "pg", FromDate: "2026-01-01", MonthlyYen: store.Yen(100000)}},
 	}
 	got := Build(b, time.Date(2026, 4, 30, 0, 0, 0, 0, time.UTC))
-	if got.ActualCostYen != 100000 || got.PlannedCostYen != 100000 {
-		t.Fatalf("costs = planned %d actual %d", got.PlannedCostYen, got.ActualCostYen)
-	}
-	if len(got.People) != 1 {
-		t.Fatalf("people rows = %d", len(got.People))
+	if got.ActualCostYen != 100000 {
+		t.Fatalf("actual = %d", got.ActualCostYen)
 	}
 }
 
@@ -290,5 +281,60 @@ func TestHourlyAtPicksNewestNotCheapest(t *testing.T) {
 	}
 	if _, ok := hourlyAt(idx, "h", "pg", "2025-12-31"); ok {
 		t.Fatal("rate before the first from_date should be missing")
+	}
+}
+
+// TestBuildNamesPeopleWithoutRate は、単価の無い人の名前が重複なく出ることと、
+// ほかの案件だけにいる人の単価が無くても、この案件は未確定にならないことを確かめます。
+func TestBuildNamesPeopleWithoutRate(t *testing.T) {
+	assign := func(id, line, person, name, kind string) store.Assignment {
+		return store.Assignment{ID: id, ProjectProcessID: line, PersonID: person, PersonName: name, RoleID: "pg",
+			StartDate: "2026-04-01", EndDate: "2026-04-30", RateKind: kind}
+	}
+	lines := []store.ProcessLine{{ID: "l1", ProcessName: "設計"}, {ID: "l2", ProcessName: "製造"}}
+	unset := store.Bundle{
+		Project: store.Project{ID: "p"},
+		Lines:   lines,
+		Assignments: []store.Assignment{
+			assign("a1", "l1", "h1", "山田", store.RateKindHourly),
+			assign("a2", "l2", "h1", "山田", store.RateKindHourly),
+			assign("a3", "l1", "h2", "佐藤", store.RateKindMonthly),
+			assign("a4", "l2", "h2", "佐藤", store.RateKindMonthly),
+		},
+		Entries: []store.TimeEntry{
+			{ID: "e1", AssignmentID: "a1", WorkDate: "2026-04-02", Minutes: 60},
+			{ID: "e2", AssignmentID: "a2", WorkDate: "2026-04-03", Minutes: 60},
+		},
+	}
+	other := store.Bundle{Project: store.Project{ID: "q"}, Lines: lines[:1]}
+	asOf := time.Date(2026, 4, 30, 0, 0, 0, 0, time.UTC)
+	got := BuildMany([]store.Bundle{unset, other}, asOf)
+	if p := got[0].UnsetHourlyPeople; len(p) != 1 || p[0] != "山田" {
+		t.Errorf("hourly = %v", p)
+	}
+	if p := got[0].UnsetMonthlyPeople; len(p) != 1 || p[0] != "佐藤" {
+		t.Errorf("monthly = %v", p)
+	}
+	if got[0].ActualKnown || !got[1].ActualKnown {
+		t.Errorf("known = %v, %v", got[0].ActualKnown, got[1].ActualKnown)
+	}
+}
+
+// TestBuildMonthlyRateOnOneRole は、同じ月の2つの役割の片方だけに月額があるとき、
+// 原価に入っている人を未設定と警告しないことを確かめます。
+func TestBuildMonthlyRateOnOneRole(t *testing.T) {
+	order := int64(1000000)
+	assign := func(id, role string) store.Assignment {
+		return store.Assignment{ID: id, ProjectProcessID: "l", ProjectID: "p", PersonID: "h", PersonName: "山田", RoleID: role,
+			StartDate: "2026-04-01", EndDate: "2026-04-30", RateKind: store.RateKindMonthly}
+	}
+	got := Build(store.Bundle{
+		Project:     store.Project{ID: "p", OrderAmount: &order},
+		Lines:       []store.ProcessLine{{ID: "l", ProcessName: "設計"}},
+		Assignments: []store.Assignment{assign("a1", "pg"), assign("a2", "se")},
+		Rates:       []store.Rate{{PersonID: "h", RoleID: "pg", FromDate: "2026-01-01", MonthlyYen: store.Yen(400000)}},
+	}, time.Date(2026, 4, 30, 0, 0, 0, 0, time.UTC))
+	if got.ActualCostYen != 400000 || !got.ActualKnown || got.UnsetMonthlyPeople != nil {
+		t.Fatalf("cost=%d known=%v unset=%v", got.ActualCostYen, got.ActualKnown, got.UnsetMonthlyPeople)
 	}
 }

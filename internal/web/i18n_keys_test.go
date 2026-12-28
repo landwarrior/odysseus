@@ -62,8 +62,6 @@ func TestUsedMessageKeysExist(t *testing.T) {
 	for _, color := range schedule.PhaseColors {
 		used["color."+color] = "colorLabels"
 	}
-	used["rate_kind.hourly"] = "rateKindLabel"
-	used["rate_kind.monthly"] = "rateKindLabel"
 	if len(used) < 50 {
 		t.Fatalf("too few keys found (%d); patterns may be broken", len(used))
 	}

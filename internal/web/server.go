@@ -128,19 +128,18 @@ func NewServer(st *store.Store, cfg config.Config) (*Server, error) {
 // funcs はテンプレートから呼ぶ関数です。文言を返すものは loc の言語で返します。
 func (s *Server) funcs(loc *i18n.Locale) template.FuncMap {
 	return template.FuncMap{
-		"t":        loc.T,
-		"th":       loc.HTML,
-		"yen":      calc.FormatYen,
-		"yenp":     func(n *int64) string { return formatYenPtr(loc, n) },
-		"nump":     formatNumberPtr,
-		"hours":    calc.FormatHours,
-		"pdays":    func(n int64) string { return calc.FormatPersonDays(n, s.cfg.StandardMinutes) },
-		"status":   func(status string) string { return statusLabel(loc, status) },
-		"rateKind": func(kind string) string { return rateKindLabel(loc, kind) },
-		"sub":      func(a, b int64) int64 { return a - b },
-		"pct":      func(f float64) string { return num(f) + "%" },
-		"num":      num,
-		"join":     func(items []string) string { return strings.Join(items, loc.T("common.list_sep")) },
+		"t":      loc.T,
+		"th":     loc.HTML,
+		"yen":    calc.FormatYen,
+		"yenp":   func(n *int64) string { return formatYenPtr(loc, n) },
+		"nump":   formatNumberPtr,
+		"hours":  calc.FormatHours,
+		"pdays":  func(n int64) string { return calc.FormatPersonDays(n, s.cfg.StandardMinutes) },
+		"status": func(status string) string { return statusLabel(loc, status) },
+		"sub":    func(a, b int64) int64 { return a - b },
+		"pct":    func(f float64) string { return num(f) + "%" },
+		"num":    num,
+		"join":   func(items []string) string { return strings.Join(items, loc.T("common.list_sep")) },
 		"day": func(s string) string {
 			if s == "" {
 				return "—"
@@ -634,14 +633,6 @@ func statusLabel(loc *i18n.Locale, status string) string {
 	default:
 		return status
 	}
-}
-
-// rateKindLabel は kind（hourly、monthly）を loc の言語の名前（請負、準委任）にします。
-func rateKindLabel(loc *i18n.Locale, kind string) string {
-	if kind == store.RateKindMonthly {
-		return loc.T("rate_kind.monthly")
-	}
-	return loc.T("rate_kind.hourly")
 }
 
 // csrfOK は got（フォームの値）と want（セッションの値）が一致するかを、比較時間を揃えて判定します。

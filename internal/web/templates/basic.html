@@ -95,8 +95,6 @@
       </div>
       <dl class="project-card-figures">
         <div><dt>{{t "project.order_amount"}}</dt><dd>{{yenp .Project.OrderAmount}}</dd></div>
-        <div><dt>{{t "report.budget_total"}}</dt><dd>{{yen .Report.BudgetYen}}</dd></div>
-        <div><dt>{{t "report.planned_cost"}}</dt><dd>{{yen .Report.PlannedCostYen}}</dd></div>
         <div><dt>{{t "report.actual_cost"}}</dt><dd>{{yen .Report.ActualCostYen}}{{if not .Report.ActualKnown}} ※{{end}}</dd></div>
         <div><dt>{{t "report.gross_margin"}}</dt><dd>{{yenp .Report.GrossMargin}}</dd></div>
         <div><dt>{{t "report.planned_pdays"}}</dt><dd>{{pdays .Report.PlannedMinutes}}</dd></div>

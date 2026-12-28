@@ -2,7 +2,6 @@
 package report
 
 import (
-	"strings"
 	"time"
 
 	"odysseus/internal/calc"
@@ -11,14 +10,19 @@ import (
 )
 
 // Report は1案件の予実です。金額の単位は円、工数の単位は分です。
-// OrderAmount と GrossMargin が nil のときは、画面では未設定と出します。
-// ActualKnown が偽のときは、UnsetMinutes の分だけ単価が無く、金額に含めていません。
+// GrossMargin は粗利（受注金額 − 実績原価）です。これからの費用は引いていないので、最終の利益ではありません。
+// MonthlyCostYen は ActualCostYen のうち準委任の分です。残りが請負の分です。HasMonthly は準委任のアサインがあるとき真です。
+// HasHourly は請負のアサインか工程の予算があるとき真です。偽なら、画面は工程ごとの金額を出しません。
+// OrderAmount が未設定なら GrossMargin も nil で、画面では未設定と出します。
+// ActualKnown が偽のときは、単価の無い人がいて、その分を金額に含めていません。
+// UnsetHourlyPeople は時間単価の無い実績がある請負の人、UnsetMonthlyPeople は月間単価が無く計上できなかった月がある準委任の人の名前です（重複なし）。
+// UnsetMinutes は請負の、単価の無い実績の分数です。
 type Report struct {
 	OrderAmount           *int64
-	BudgetYen             int64
-	PlannedCostYen        int64
 	ActualCostYen         int64
-	RemainingCostYen      int64
+	MonthlyCostYen        int64
+	HasMonthly            bool
+	HasHourly             bool
 	GrossMargin           *int64
 	ActualKnown           bool
 	UnsetMinutes          int64
@@ -27,56 +31,29 @@ type Report struct {
 	ActualMinutes         int64
 	Processes             []ProcessRow
 	Tasks                 []TaskRow
-	People                []PersonRow
+	UnsetHourlyPeople     []string
+	UnsetMonthlyPeople    []string
 }
 
 // ProcessRow は工程1行の予実です。
-// BudgetYen が nil のときは予算が未入力です。予算超過は判定せず、案件の予算合計にも入れません。
-// OverPlan が真のときは、実績工数が工程の予定工数を超えています。
-// 準委任の原価は工程には載せません（案件合計と人材行のみ）。
+// BudgetYen が nil のときは予算が未入力です。予算超過は判定しません。
+// 準委任の原価は工程には載せません（案件合計のみ）。
 type ProcessRow struct {
 	Name           string
-	StartDate      string
-	EndDate        string
 	PlannedMinutes int64
 	ActualMinutes  int64
 	BudgetYen      *int64
-	PlannedCostYen int64
 	ActualCostYen  int64
 	UnsetMinutes   int64
 	OverBudget     bool
-	OverPlan       bool
 }
 
-// TaskRow はタスク1行の見積と実績です。OverPlan が真のときは実績が見積を超えています。
+// TaskRow はタスク1行の見積と実績です。
 type TaskRow struct {
 	ProcessName    string
 	Name           string
 	PlannedMinutes int64
 	ActualMinutes  int64
-	OverPlan       bool
-}
-
-// PersonRow はアサインの予実です。請負は工程ごとに1行、準委任は案件内で人材1行にまとめます。
-// RateKind は hourly（請負）または monthly（準委任）です。
-// 準委任の行では ProcessNames と RoleNames に、まとめた工程名と役割名を並べます。
-// ProcessName と RoleName はそれを「、」でつないだものです。画面は言語に合わせて自分でつなぎます。
-type PersonRow struct {
-	ProcessName      string
-	ProcessNames     []string
-	RoleNames        []string
-	PersonID         string
-	PersonName       string
-	PersonCode       string
-	RoleName         string
-	RateKind         string
-	StartDate        string
-	EndDate          string
-	ActualMinutes    int64
-	PlannedCostYen   int64
-	ActualCostYen    int64
-	RemainingCostYen int64
-	UnsetMinutes     int64
 }
 
 // Build は b だけから予実を計算します。準委任の按分は b 内の案件・アサインだけで行います。
@@ -143,26 +120,18 @@ func BuildWithContext(b store.Bundle, peers []store.Bundle, asOf time.Time) Repo
 			stakes = append(stakes, stake)
 		}
 	}
-	monthlyCosts, monthlyMissing := calc.MonthlyPersonCosts(stakes, orders, asOfDate)
+	monthlyCosts, monthlyUnset := calc.MonthlyPersonCosts(stakes, orders, asOfDate)
 
 	rep := Report{
 		OrderAmount: b.Project.OrderAmount,
-		ActualKnown: !monthlyMissing,
+		ActualKnown: true,
 	}
-	type monthlyAgg struct {
-		row      PersonRow
-		roles    []string
-		roleSeen map[string]bool
-		procs    []string
-		procSeen map[string]bool
-	}
-	monthlyPeople := map[string]*monthlyAgg{}
+	monthlySeen := map[string]bool{}
+	unsetHourly := map[string]bool{}
 
 	for _, line := range b.Lines {
 		row := ProcessRow{
 			Name:           line.ProcessName,
-			StartDate:      line.StartDate,
-			EndDate:        line.EndDate,
 			PlannedMinutes: line.PlannedMinutes,
 		}
 		rep.ProcessPlannedMinutes += line.PlannedMinutes
@@ -173,110 +142,46 @@ func BuildWithContext(b store.Bundle, peers []store.Bundle, asOf time.Time) Repo
 				rep.ActualMinutes += e.Minutes
 			}
 			if a.RateKind == store.RateKindMonthly {
-				agg := monthlyPeople[a.PersonID]
-				if agg == nil {
-					agg = &monthlyAgg{
-						row: PersonRow{
-							PersonID:   a.PersonID,
-							PersonName: a.PersonName,
-							PersonCode: a.PersonCode,
-							RateKind:   store.RateKindMonthly,
-							StartDate:  a.StartDate,
-							EndDate:    a.EndDate,
-						},
-						roleSeen: map[string]bool{},
-						procSeen: map[string]bool{},
+				rep.HasMonthly = true
+				// 準委任の原価は人ごとに1回だけ足します（複数の工程にいても同じ月額のため）。
+				if !monthlySeen[a.PersonID] {
+					monthlySeen[a.PersonID] = true
+					key := calc.PersonProjectKey(a.PersonID, b.Project.ID)
+					rep.MonthlyCostYen += monthlyCosts[key]
+					rep.ActualCostYen += monthlyCosts[key]
+					// 警告は、原価の計算で実際に計上できなかった人だけに出します。
+					if monthlyUnset[key] {
+						rep.ActualKnown = false
+						rep.UnsetMonthlyPeople = append(rep.UnsetMonthlyPeople, a.PersonName)
 					}
-					cost := monthlyCosts[calc.PersonProjectKey(a.PersonID, b.Project.ID)]
-					agg.row.PlannedCostYen = cost.PlannedYen
-					agg.row.ActualCostYen = cost.ActualYen
-					agg.row.RemainingCostYen = calc.RemainingCost(cost.PlannedYen, cost.ActualYen)
-					monthlyPeople[a.PersonID] = agg
-				}
-				if a.StartDate != "" && (agg.row.StartDate == "" || a.StartDate < agg.row.StartDate) {
-					agg.row.StartDate = a.StartDate
-				}
-				if a.EndDate != "" && (agg.row.EndDate == "" || a.EndDate > agg.row.EndDate) {
-					agg.row.EndDate = a.EndDate
-				}
-				if a.RoleName != "" && !agg.roleSeen[a.RoleName] {
-					agg.roleSeen[a.RoleName] = true
-					agg.roles = append(agg.roles, a.RoleName)
-				}
-				if line.ProcessName != "" && !agg.procSeen[line.ProcessName] {
-					agg.procSeen[line.ProcessName] = true
-					agg.procs = append(agg.procs, line.ProcessName)
-				}
-				for _, e := range entries[a.ID] {
-					agg.row.ActualMinutes += e.Minutes
-				}
-				rate, hasRate := rateAt(idx, a.PersonID, a.RoleID, a.StartDate)
-				if !hasRate || rate.MonthlyYen == nil {
-					rep.ActualKnown = false
 				}
 				continue
 			}
 
-			person := PersonRow{
-				ProcessName:    line.ProcessName,
-				PersonID:       a.PersonID,
-				PersonName:     a.PersonName,
-				PersonCode:     a.PersonCode,
-				RoleName:       a.RoleName,
-				RateKind:       a.RateKind,
-				StartDate:      a.StartDate,
-				EndDate:        a.EndDate,
-				PlannedCostYen: a.PlannedCostYen,
-			}
-			row.PlannedCostYen += a.PlannedCostYen
-			rep.PlannedCostYen += a.PlannedCostYen
+			rep.HasHourly = true
 			for _, e := range entries[a.ID] {
-				person.ActualMinutes += e.Minutes
 				yen, ok := hourlyAt(idx, a.PersonID, a.RoleID, e.WorkDate)
 				if !ok {
-					person.UnsetMinutes += e.Minutes
 					row.UnsetMinutes += e.Minutes
 					rep.UnsetMinutes += e.Minutes
 					rep.ActualKnown = false
+					if !unsetHourly[a.PersonID] {
+						unsetHourly[a.PersonID] = true
+						rep.UnsetHourlyPeople = append(rep.UnsetHourlyPeople, a.PersonName)
+					}
 					continue
 				}
 				cost := calc.CostYen(e.Minutes, yen)
-				person.ActualCostYen += cost
 				row.ActualCostYen += cost
 				rep.ActualCostYen += cost
 			}
-			person.RemainingCostYen = calc.RemainingCost(person.PlannedCostYen, person.ActualCostYen)
-			rep.RemainingCostYen += person.RemainingCostYen
-			rep.People = append(rep.People, person)
 		}
 		if line.BudgetYen != nil {
+			rep.HasHourly = true
 			row.BudgetYen = line.BudgetYen
-			rep.BudgetYen += *line.BudgetYen
 			row.OverBudget = row.ActualMinutes > 0 && row.ActualCostYen > *line.BudgetYen
 		}
-		row.OverPlan = row.ActualMinutes > row.PlannedMinutes
 		rep.Processes = append(rep.Processes, row)
-	}
-
-	var monthlyIDs []string
-	for id := range monthlyPeople {
-		monthlyIDs = append(monthlyIDs, id)
-	}
-	sort.Strings(monthlyIDs)
-	for _, id := range monthlyIDs {
-		agg := monthlyPeople[id]
-		if len(agg.procs) == 0 {
-			agg.row.ProcessName = "—"
-		} else {
-			agg.row.ProcessName = strings.Join(agg.procs, "、")
-			agg.row.ProcessNames = agg.procs
-		}
-		agg.row.RoleName = strings.Join(agg.roles, "、")
-		agg.row.RoleNames = agg.roles
-		rep.PlannedCostYen += agg.row.PlannedCostYen
-		rep.ActualCostYen += agg.row.ActualCostYen
-		rep.RemainingCostYen += agg.row.RemainingCostYen
-		rep.People = append(rep.People, agg.row)
 	}
 
 	actualByTask := map[string]int64{}
@@ -292,12 +197,11 @@ func BuildWithContext(b store.Bundle, peers []store.Bundle, asOf time.Time) Repo
 			Name:           task.Name,
 			PlannedMinutes: task.PlannedMinutes,
 			ActualMinutes:  actual,
-			OverPlan:       actual > task.PlannedMinutes,
 		})
 	}
 	if rep.OrderAmount != nil {
-		g := calc.GrossMargin(*rep.OrderAmount, rep.ActualCostYen, rep.RemainingCostYen)
-		rep.GrossMargin = &g
+		margin := *rep.OrderAmount - rep.ActualCostYen
+		rep.GrossMargin = &margin
 	}
 	return rep
 }

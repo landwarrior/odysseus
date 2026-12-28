@@ -763,7 +763,7 @@ func (s *Server) handleAssignCreate(w http.ResponseWriter, r *http.Request) {
 	s.redirect(w, r, "/projects/"+projectID+"/assign", s.T(r, "assign.created_count", "count", created))
 }
 
-// handleAssignUpdate はパスのアサインをフォームの内容で更新し、予定原価を計算し直します。
+// handleAssignUpdate はパスのアサインをフォームの内容で更新します。
 func (s *Server) handleAssignUpdate(w http.ResponseWriter, r *http.Request) {
 	projectID := r.PathValue("id")
 	assignment, ok := s.ownAssignment(w, r)
@@ -818,7 +818,7 @@ func (s *Server) ownAssignment(w http.ResponseWriter, r *http.Request) (store.As
 
 // readAssignmentValues はアサイン1件分の入力を検証して返します。
 // projectID は案件、assignmentID は更新対象です。新規なら assignmentID は空です。
-// 開始日時点の単価が無いときはメッセージを返し、予定原価は計算しません。
+// 開始日時点の単価が無いときはメッセージを返します。
 func (s *Server) readAssignmentValues(r *http.Request, projectID, assignmentID, personID, processID, roleID, rateKind, startRaw, endRaw string) (store.AssignmentWrite, string) {
 	write := store.AssignmentWrite{
 		ProjectProcessID: processID,
@@ -901,23 +901,20 @@ func (s *Server) readAssignmentValues(r *http.Request, projectID, assignmentID, 
 	write.StartDate = start
 	write.EndDate = end
 	write.RateKind = rateKind
-	// 準委任の予定原価は予実で受注金額比按分するため、アサインには保存しない。
-	write.PlannedCostYen = 0
 	return write, ""
 }
 
 // forecastPage は1案件の予実画面です。
-// CostChart と EffortChart は工程ごとの横棒、Trend は実績原価の累計の推移です。
-// TaskGroups は Report.Tasks を工程ごとにまとめたものです。
+// CostChart と EffortChart は工程ごと、TaskCharts はタスクごと（工程別に1つ）の横棒です。Trend は実績原価の累計の推移です。
 type forecastPage struct {
 	base
 	Project     store.Project
 	CanManage   bool
 	Report      report.Report
+	Trend       lineChart
 	CostChart   barChart
 	EffortChart barChart
-	Trend       lineChart
-	TaskGroups  []taskGroup
+	TaskCharts  []barChart
 }
 
 // taskGroup は1つの工程のタスクです。
@@ -966,7 +963,7 @@ func (s *Server) handleForecast(w http.ResponseWriter, r *http.Request) {
 		Report:    report.BuildWithContext(bundle, peers, now),
 	}
 	page.CostChart, page.EffortChart = s.processCharts(r, page.Report)
-	page.TaskGroups = groupTasks(page.Report.Tasks)
+	page.TaskCharts = s.taskCharts(r, page.Report)
 	page.Trend = s.newLineChart(r, report.MonthlyActual(bundle, peers, now), orderYen(page.Report.OrderAmount))
 	s.render(w, http.StatusOK, "forecast", page)
 }

@@ -4,7 +4,7 @@
 <main>
   <h1>{{t "assign.title"}}</h1>
   {{template "alerts" .}}
-  <p class="note">{{.Project.Code}} {{.Project.Name}}</p>
+  <p class="project-heading">{{.Project.Code}} {{.Project.Name}}</p>
   {{template "project_actions" .}}
   {{if not .Lines}}<p>{{t "assign.no_lines"}}</p>{{end}}
   {{if .Lines}}
@@ -90,14 +90,6 @@
           </label>
           <label class="field"><input type="text" data-picker="date" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" maxlength="10" name="start_date" value="{{.Assignment.StartDate}}" required><span class="field-label">{{t "common.start"}}</span></label>
           <label class="field"><input type="text" data-picker="date" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" maxlength="10" name="end_date" value="{{.Assignment.EndDate}}" required><span class="field-label">{{t "common.end"}}</span></label>
-          <div class="field field-display">
-            {{if eq .Assignment.RateKind "monthly"}}
-            <span class="field-value">{{t "assign.allocated_in_forecast"}}</span>
-            {{else}}
-            <span class="field-value num">{{yen .Assignment.PlannedCostYen}}</span>
-            {{end}}
-            <span class="field-label">{{t "report.planned_cost"}}</span>
-          </div>
         </form>
         <div class="button-pair">
           <button type="submit" form="assign-{{.Assignment.ID}}" class="primary">{{t "common.save"}}</button>
@@ -122,103 +114,36 @@
 <main>
   <h1>{{t "forecast.title"}}</h1>
   {{template "alerts" .}}
-  <p class="note">{{t "projects.heading_with_status" "code" .Project.Code "name" .Project.Name "status" (status .Project.Status)}}</p>
+  <p class="project-heading">{{t "projects.heading_with_status" "code" .Project.Code "name" .Project.Name "status" (status .Project.Status)}}</p>
   {{template "project_actions" .}}
-  {{if not .Report.ActualKnown}}
-  <p class="banner">{{t "forecast.unset_banner" "hours" (hours .Report.UnsetMinutes)}}</p>
+  {{if .Report.UnsetHourlyPeople}}
+  <p class="banner">{{t "forecast.unset_banner" "hours" (hours .Report.UnsetMinutes) "names" (join .Report.UnsetHourlyPeople)}}</p>
   {{end}}
-  <p class="note">{{t "forecast.monthly_note"}}</p>
+  {{if .Report.UnsetMonthlyPeople}}
+  <p class="banner">{{t "forecast.unset_monthly_banner" "names" (join .Report.UnsetMonthlyPeople)}}</p>
+  {{end}}
   <div class="summary">
     <div><span>{{t "project.order_amount"}}</span><strong>{{yenp .Report.OrderAmount}}</strong></div>
-    <div><span>{{t "report.budget_total"}}</span><strong>{{yen .Report.BudgetYen}}</strong></div>
-    <div><span>{{t "report.planned_cost"}}</span><strong>{{yen .Report.PlannedCostYen}}</strong></div>
-    <div><span>{{t "report.actual_cost"}}</span><strong>{{yen .Report.ActualCostYen}}</strong></div>
-    <div><span>{{t "report.remaining_cost"}}</span><strong>{{yen .Report.RemainingCostYen}}</strong></div>
+    <div><span>{{t "report.actual_cost"}}</span><strong>{{yen .Report.ActualCostYen}}</strong>{{if .Report.HasMonthly}}<span>{{t "report.cost_breakdown" "hourly" (yen (sub .Report.ActualCostYen .Report.MonthlyCostYen)) "monthly" (yen .Report.MonthlyCostYen)}}</span>{{end}}</div>
     <div><span>{{t "report.gross_margin"}}</span><strong>{{yenp .Report.GrossMargin}}</strong></div>
     <div><span>{{t "report.planned_effort"}}</span><strong>{{t "report.effort_value" "pdays" (pdays .Report.PlannedMinutes) "hours" (hours .Report.PlannedMinutes)}}</strong></div>
     <div><span>{{t "report.actual_effort"}}</span><strong>{{t "report.effort_value" "pdays" (pdays .Report.ActualMinutes) "hours" (hours .Report.ActualMinutes)}}</strong></div>
   </div>
+  {{if .Report.HasMonthly}}<p class="note">{{t "forecast.monthly_note"}}</p>{{end}}
   {{template "line_chart" .Trend}}
   <script src="/static/charts.js"></script>
-  <h2>{{t "schedule.col_process"}}</h2>
-  <p class="note">{{t "forecast.process_note"}}</p>
   {{if .Report.Processes}}
+  <h2>{{t "schedule.col_process"}}</h2>
   <div class="chart-pair">
-    {{template "bar_chart" .CostChart}}
+    {{if .Report.HasHourly}}{{template "bar_chart" .CostChart}}{{end}}
     {{template "bar_chart" .EffortChart}}
   </div>
   {{end}}
-  <ul class="card-list">
-    {{range .Report.Processes}}
-    <li class="data-card{{if or .OverBudget .OverPlan}} over{{end}}">
-      <div class="data-card-head">
-        <h3>{{.Name}}</h3>
-        <span class="data-card-sub">{{t "common.range" "from" (day .StartDate) "to" (day .EndDate)}}</span>
-        {{if or .OverBudget .OverPlan}}
-        <span class="data-card-flags">
-          {{if .OverBudget}}<span class="flag">{{t "chart.over_budget"}}</span>{{end}}
-          {{if .OverPlan}}<span class="flag">{{t "chart.over_plan"}}</span>{{end}}
-        </span>
-        {{end}}
-      </div>
-      <dl class="card-figures cols-3">
-        <div><dt>{{t "projects.task_estimate"}}</dt><dd>{{pdays .PlannedMinutes}}</dd></div>
-        <div><dt>{{t "report.actual_pdays"}}</dt><dd>{{pdays .ActualMinutes}}</dd></div>
-        <div><dt>{{t "forecast.diff"}}</dt><dd>{{pdays (sub .PlannedMinutes .ActualMinutes)}}</dd></div>
-        <div><dt>{{t "projects.budget"}}</dt><dd>{{if .BudgetYen}}{{yen .BudgetYen}}{{else}}—{{end}}</dd></div>
-        <div><dt>{{t "report.planned_cost"}}</dt><dd>{{yen .PlannedCostYen}}</dd></div>
-        <div><dt>{{t "report.actual_cost"}}</dt><dd>{{yen .ActualCostYen}}{{if .UnsetMinutes}}<span class="value-mark">※</span>{{end}}</dd></div>
-      </dl>
-    </li>
-    {{end}}
-  </ul>
-  {{if .Report.Tasks}}
+  {{if .TaskCharts}}
   <h2>{{t "schedule.col_task"}}</h2>
-  <p class="note">{{t "forecast.task_note"}}</p>
-  {{range .TaskGroups}}
-  <section class="task-group">
-    <h3 class="task-group-title">{{.ProcessName}}</h3>
-    <ul class="card-list compact">
-      {{range .Tasks}}
-      <li class="data-card{{if .OverPlan}} over{{end}}">
-        <div class="data-card-head">
-          <h4>{{.Name}}</h4>
-          {{if .OverPlan}}<span class="data-card-flags"><span class="flag">{{t "chart.over_plan"}}</span></span>{{end}}
-        </div>
-        <dl class="card-figures cols-3">
-          <div><dt>{{t "projects.task_estimate"}}</dt><dd>{{pdays .PlannedMinutes}}</dd></div>
-          <div><dt>{{t "report.actual_pdays"}}</dt><dd>{{pdays .ActualMinutes}}</dd></div>
-          <div><dt>{{t "forecast.diff"}}</dt><dd>{{pdays (sub .PlannedMinutes .ActualMinutes)}}</dd></div>
-        </dl>
-      </li>
-      {{end}}
-    </ul>
-  </section>
-  {{end}}
-  {{end}}
-  <h2>{{t "people.title"}}</h2>
-  {{if not .Report.People}}<p>{{t "assign.none"}}</p>{{end}}
-  {{if .Report.People}}
-  <ul class="card-list">
-    {{range .Report.People}}
-    <li class="data-card">
-      <div class="data-card-head">
-        <span class="data-card-sub">{{.PersonCode}}</span>
-        <h3>{{.PersonName}}</h3>
-        <span class="data-card-sub">{{t "common.range" "from" (day .StartDate) "to" (day .EndDate)}}</span>
-      </div>
-      <dl class="card-figures">
-        <div class="text wide"><dt>{{t "schedule.col_process"}}</dt><dd>{{if .ProcessNames}}{{join .ProcessNames}}{{else}}{{.ProcessName}}{{end}}</dd></div>
-        <div class="text"><dt>{{t "people.role"}}</dt><dd>{{if .RoleNames}}{{join .RoleNames}}{{else}}{{.RoleName}}{{end}}</dd></div>
-        <div class="text"><dt>{{t "assign.rate"}}</dt><dd>{{rateKind .RateKind}}</dd></div>
-        <div><dt>{{t "forecast.actual_hours"}}</dt><dd>{{hours .ActualMinutes}}</dd></div>
-        <div><dt>{{t "report.planned_cost"}}</dt><dd>{{yen .PlannedCostYen}}</dd></div>
-        <div><dt>{{t "report.actual_cost"}}</dt><dd>{{yen .ActualCostYen}}{{if .UnsetMinutes}} ※{{end}}</dd></div>
-        <div><dt>{{t "report.remaining_cost"}}</dt><dd>{{yen .RemainingCostYen}}</dd></div>
-      </dl>
-    </li>
-    {{end}}
-  </ul>
+  <div class="chart-pair">
+    {{range .TaskCharts}}{{template "bar_chart" .}}{{end}}
+  </div>
   {{end}}
 </main>
 {{template "foot" .}}

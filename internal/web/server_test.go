@@ -98,8 +98,8 @@ func TestForecastFlow(t *testing.T) {
 		"person_id": {personID(t, st, "m01")}, "role_" + lines[0].ID: {pg},
 		"rate_kind": {"monthly"}, "start_date": {"2026-04-01"}, "end_date": {"2026-04-30"},
 	})
-	if !strings.Contains(body, "予実で按分") {
-		t.Fatalf("monthly assignment should defer planned cost to forecast:\n%s", body)
+	if !strings.Contains(body, "精算は考慮しません") {
+		t.Fatalf("assign page should say settlement is not considered:\n%s", body)
 	}
 
 	member := newClient(t, ts.URL)
@@ -108,7 +108,7 @@ func TestForecastFlow(t *testing.T) {
 		"csrf": {csrfOf(t, body)}, "current_password": {"memberpass"},
 		"new_password": {"memberpass2"}, "confirm_password": {"memberpass2"},
 	})
-	if strings.Contains(body, "粗利見込み") {
+	if strings.Contains(body, "粗利") {
 		t.Fatal("member home shows money")
 	}
 	status, projectsPage := member.get(t, "/projects")
@@ -192,13 +192,19 @@ func TestForecastFlow(t *testing.T) {
 
 	forecast := admin.getBody(t, "/projects/"+project.ID+"/forecast")
 	// 月間単価があるので実績原価は暦月分（4月1ヶ月 = ¥400,000）。時間実績は金額に使わない。
-	for _, want := range []string{"¥1,000,000", "残予定原価", "粗利見込み", "¥600,000"} {
+	for _, want := range []string{"¥1,000,000", "粗利", "¥600,000", "精算は考慮しません"} {
 		if !strings.Contains(forecast, want) {
 			t.Fatalf("forecast missing %s\n%s", want, forecast)
 		}
 	}
+	if strings.Contains(forecast, "工程別の原価") {
+		t.Fatalf("monthly-only project should not show per-phase cost:\n%s", forecast)
+	}
+	if strings.Contains(forecast, "予定原価") {
+		t.Fatalf("forecast still shows planned cost:\n%s", forecast)
+	}
 	home := admin.getBody(t, "/")
-	for _, want := range []string{"進行中のプロジェクト", "P1", "¥600,000", "編集", "アサイン", "予実", "〜"} {
+	for _, want := range []string{"進行中のプロジェクト", "P1", "粗利", "¥600,000", "編集", "アサイン", "予実", "〜"} {
 		if !strings.Contains(home, want) {
 			t.Fatalf("home missing %s:\n%s", want, home)
 		}

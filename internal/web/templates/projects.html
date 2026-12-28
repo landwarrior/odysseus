@@ -9,7 +9,7 @@
   {{end}}
   {{template "alerts" .}}
   {{if .Detail}}
-  <p class="note">{{t "projects.heading_with_status" "code" .Project.Code "name" .Project.Name "status" (status .Project.Status)}}</p>
+  <p class="project-heading">{{t "projects.heading_with_status" "code" .Project.Code "name" .Project.Name "status" (status .Project.Status)}}</p>
   {{template "project_actions" .}}
   {{else}}
   <p class="filters">
