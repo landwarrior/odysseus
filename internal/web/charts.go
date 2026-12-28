@@ -118,11 +118,14 @@ const (
 
 // newBarChart は rows の値（行×系列）から横棒グラフを組み立てます。
 // names は行の名前、flags は行ごとの超過の印（空なら出さない）、format は値を文字にする関数です。
-func newBarChart(title string, series []barSeries, names, flags []string, values [][]int64, format func(int64) string) barChart {
+// 値が nil（未入力）の棒は、幅を 0 にしてツールチップに「—」と出します。
+func newBarChart(title string, series []barSeries, names, flags []string, values [][]*int64, format func(int64) string) barChart {
 	var top int64
 	for _, row := range values {
 		for _, v := range row {
-			top = max(top, v)
+			if v != nil {
+				top = max(top, *v)
+			}
 		}
 	}
 	scale := niceCeil(top)
@@ -132,13 +135,17 @@ func newBarChart(title string, series []barSeries, names, flags []string, values
 		row := barRow{Name: name, NameY: y + 15, Flag: flags[i]}
 		y += barNameH
 		for j, v := range values[i] {
-			row.Bars = append(row.Bars, barMark{
+			mark := barMark{
 				Class:    series[j].Class,
 				Y:        y,
-				Pct:      pctOf(v, scale),
-				TipValue: format(v),
+				TipValue: "—",
 				TipLabel: name + " · " + series[j].Label,
-			})
+			}
+			if v != nil {
+				mark.Pct = pctOf(*v, scale)
+				mark.TipValue = format(*v)
+			}
+			row.Bars = append(row.Bars, mark)
 			y += barThick + barGap
 		}
 		y += barRowGap - barGap
@@ -165,15 +172,14 @@ func (s *Server) processCharts(r *http.Request, rep report.Report) (cost, effort
 	actualEffort := barSeries{Label: s.T(r, "chart.actual_effort"), Class: "series-3"}
 
 	var names, costFlags, effortFlags []string
-	var costs, efforts [][]int64
+	var costs, efforts [][]*int64
 	for _, p := range rep.Processes {
 		names = append(names, p.Name)
-		costs = append(costs, []int64{p.BudgetYen, p.PlannedCostYen, p.ActualCostYen})
+		costs = append(costs, []*int64{p.BudgetYen, &p.PlannedCostYen, &p.ActualCostYen})
 		// 工数は 0.1 人日の個数で比べます。分のままだと目盛りが半端な人日になるためです。
-		efforts = append(efforts, []int64{
-			calc.PersonDayTenths(p.PlannedMinutes, s.cfg.StandardMinutes),
-			calc.PersonDayTenths(p.ActualMinutes, s.cfg.StandardMinutes),
-		})
+		plannedTenths := calc.PersonDayTenths(p.PlannedMinutes, s.cfg.StandardMinutes)
+		actualTenths := calc.PersonDayTenths(p.ActualMinutes, s.cfg.StandardMinutes)
+		efforts = append(efforts, []*int64{&plannedTenths, &actualTenths})
 		costFlags = append(costFlags, flagIf(p.OverBudget, s.T(r, "chart.over_budget")))
 		effortFlags = append(effortFlags, flagIf(p.OverPlan, s.T(r, "chart.over_plan")))
 	}

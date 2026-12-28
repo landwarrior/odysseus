@@ -127,9 +127,6 @@
   {{if not .Report.ActualKnown}}
   <p class="banner">{{t "forecast.unset_banner" "hours" (hours .Report.UnsetMinutes)}}</p>
   {{end}}
-  {{if .Report.DerivedBudget}}
-  <p class="note">{{t "forecast.derived_budget_note"}}</p>
-  {{end}}
   <p class="note">{{t "forecast.monthly_note"}}</p>
   <div class="summary">
     <div><span>{{t "project.order_amount"}}</span><strong>{{yenp .Report.OrderAmount}}</strong></div>
@@ -168,7 +165,7 @@
         <div><dt>{{t "projects.task_estimate"}}</dt><dd>{{pdays .PlannedMinutes}}</dd></div>
         <div><dt>{{t "report.actual_pdays"}}</dt><dd>{{pdays .ActualMinutes}}</dd></div>
         <div><dt>{{t "forecast.diff"}}</dt><dd>{{pdays (sub .PlannedMinutes .ActualMinutes)}}</dd></div>
-        <div><dt>{{t "projects.budget"}}</dt><dd>{{yen .BudgetYen}}{{if .BudgetFromAssignments}}<span class="value-mark">*</span>{{end}}</dd></div>
+        <div><dt>{{t "projects.budget"}}</dt><dd>{{if .BudgetYen}}{{yen .BudgetYen}}{{else}}—{{end}}</dd></div>
         <div><dt>{{t "report.planned_cost"}}</dt><dd>{{yen .PlannedCostYen}}</dd></div>
         <div><dt>{{t "report.actual_cost"}}</dt><dd>{{yen .ActualCostYen}}{{if .UnsetMinutes}}<span class="value-mark">※</span>{{end}}</dd></div>
       </dl>
