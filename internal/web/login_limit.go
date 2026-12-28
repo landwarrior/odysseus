@@ -38,31 +38,37 @@ func newLoginLimiter() *loginLimiter {
 	return &loginLimiter{attempts: map[string]*loginAttempt{}, now: time.Now}
 }
 
-// blocked は addr（接続元）から code へのログインを、いま止めるべきとき真です。
-func (l *loginLimiter) blocked(addr, code string) bool {
+// begin は addr（接続元）から code へのログインを照合してよければ真を返し、失敗として先に1回数えます。
+// 上限に達していれば数えずに偽を返します。
+// 照合のあとで数えると、照合を待つ間に届いた同時のリクエストがすべて上限をすり抜けるため、確認と加算を一度に行います。
+// 照合に成功したら succeed で取り消します。
+func (l *loginLimiter) begin(addr, code string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
-	return l.over(addrKey(addr), loginMaxPerAddr, now) || l.over(codeKey(addr, code), loginMaxPerCode, now)
-}
-
-// fail は addr から code へのログイン失敗を1回数えます。
-func (l *loginLimiter) fail(addr, code string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	now := l.now()
+	if l.over(addrKey(addr), loginMaxPerAddr, now) || l.over(codeKey(addr, code), loginMaxPerCode, now) {
+		return false
+	}
 	if len(l.attempts) >= loginMaxKeys {
 		l.prune(now)
 	}
 	l.add(addrKey(addr), now)
 	l.add(codeKey(addr, code), now)
+	return true
 }
 
-// succeed は addr から code へのログイン成功で、その組の失敗回数を消します。接続元全体の回数は残します。
+// succeed は addr から code へのログイン成功で、その組の失敗回数を消します。
+// 接続元全体の回数は、begin で先に数えた1回だけを戻し、それまでの失敗は残します。
 func (l *loginLimiter) succeed(addr, code string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	delete(l.attempts, codeKey(addr, code))
+	if a, ok := l.attempts[addrKey(addr)]; ok {
+		a.count--
+		if a.count <= 0 {
+			delete(l.attempts, addrKey(addr))
+		}
+	}
 }
 
 // over は key の期間内の失敗が max 回以上なら真です。期限切れなら消して偽です。

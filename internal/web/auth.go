@@ -46,7 +46,7 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 	b := s.bare(r, "login.title")
 	b.Theme, b.Path = defaultTheme, "/login"
 	page := loginPage{base: b, Code: code, Hint: s.initialHint(s.locale(r))}
-	if s.logins.blocked(addr, code) {
+	if !s.logins.begin(addr, code) {
 		page.Warn = s.T(r, "login.blocked")
 		s.render(w, http.StatusTooManyRequests, "login", page)
 		return
@@ -58,7 +58,6 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 	}
 	matched := bcrypt.CompareHashAndPassword(hash, []byte(password)) == nil
 	if err != nil || !matched || len(password) > 72 {
-		s.logins.fail(addr, code)
 		page.Warn = s.T(r, "login.failed")
 		s.render(w, http.StatusBadRequest, "login", page)
 		return
