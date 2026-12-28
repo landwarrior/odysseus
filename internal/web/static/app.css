@@ -1804,7 +1804,7 @@ ul.schedule-toolbar-notes {
   position: absolute;
   top: 0;
   left: 0.28rem;
-  z-index: 1;
+  z-index: 2;
   transform: translateY(-50%);
   padding: 0 0.18rem;
   background: var(--surface, var(--sticky-bg));
@@ -1845,15 +1845,15 @@ ul.schedule-toolbar-notes {
   background: var(--phase-yellow-bg);
   color: var(--phase-yellow-text);
 }
-/* 工程キャパ超過は入力欄（実績モードは表示欄）だけ色を変え、旬セルの工程色は残す */
+/* 工程キャパ超過は入力欄（実績モードは実績のある表示欄）だけ色を変え、旬セルの工程色は残す */
 .schedule-table:not(.schedule-detail) td.phase-cell.cap-warn .effort-input,
-.schedule-table:not(.schedule-detail) td.phase-cell.cap-warn .effort-display {
+.schedule-table:not(.schedule-detail) td.phase-cell.cap-warn .effort-display:not(:empty) {
   background: var(--cap-warn-bg);
   color: var(--cap-warn-text);
   font-weight: 700;
 }
 .schedule-table:not(.schedule-detail) td.phase-cell.cap-over .effort-input,
-.schedule-table:not(.schedule-detail) td.phase-cell.cap-over .effort-display {
+.schedule-table:not(.schedule-detail) td.phase-cell.cap-over .effort-display:not(:empty) {
   background: var(--over-bg);
   color: var(--danger);
   font-weight: 700;
@@ -1884,6 +1884,10 @@ ul.schedule-toolbar-notes {
   z-index: 1;
   color: var(--ink);
   font-weight: 700;
+}
+/* 実績が無くても1行分の高さを保つ。潰れると割当ラベルがセルの中央まで下がる */
+.schedule-table.actual-mode .effort-display:empty::before {
+  content: "\200b";
 }
 .schedule-table.actual-mode .phase-cell.active .effort-display {
   color: inherit;
