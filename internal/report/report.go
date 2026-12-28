@@ -25,29 +25,27 @@ type Report struct {
 	PlannedMinutes        int64
 	ProcessPlannedMinutes int64
 	ActualMinutes         int64
-	DerivedBudget         bool
 	Processes             []ProcessRow
 	Tasks                 []TaskRow
 	People                []PersonRow
 }
 
 // ProcessRow は工程1行の予実です。
-// BudgetFromAssignments が真のときは、手入力の予算が空なので予定原価を予算にしています。
+// BudgetYen が nil のときは予算が未入力です。予算超過は判定せず、案件の予算合計にも入れません。
 // OverPlan が真のときは、実績工数が工程の予定工数を超えています。
 // 準委任の原価は工程には載せません（案件合計と人材行のみ）。
 type ProcessRow struct {
-	Name                  string
-	StartDate             string
-	EndDate               string
-	PlannedMinutes        int64
-	ActualMinutes         int64
-	BudgetYen             int64
-	BudgetFromAssignments bool
-	PlannedCostYen        int64
-	ActualCostYen         int64
-	UnsetMinutes          int64
-	OverBudget            bool
-	OverPlan              bool
+	Name           string
+	StartDate      string
+	EndDate        string
+	PlannedMinutes int64
+	ActualMinutes  int64
+	BudgetYen      *int64
+	PlannedCostYen int64
+	ActualCostYen  int64
+	UnsetMinutes   int64
+	OverBudget     bool
+	OverPlan       bool
 }
 
 // TaskRow はタスク1行の見積と実績です。OverPlan が真のときは実績が見積を超えています。
@@ -252,14 +250,10 @@ func BuildWithContext(b store.Bundle, peers []store.Bundle, asOf time.Time) Repo
 			rep.People = append(rep.People, person)
 		}
 		if line.BudgetYen != nil {
-			row.BudgetYen = *line.BudgetYen
-		} else {
-			row.BudgetYen = row.PlannedCostYen
-			row.BudgetFromAssignments = true
-			rep.DerivedBudget = true
+			row.BudgetYen = line.BudgetYen
+			rep.BudgetYen += *line.BudgetYen
+			row.OverBudget = row.ActualMinutes > 0 && row.ActualCostYen > *line.BudgetYen
 		}
-		rep.BudgetYen += row.BudgetYen
-		row.OverBudget = row.ActualMinutes > 0 && row.ActualCostYen > row.BudgetYen
 		row.OverPlan = row.ActualMinutes > row.PlannedMinutes
 		rep.Processes = append(rep.Processes, row)
 	}

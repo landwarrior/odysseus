@@ -111,9 +111,27 @@ func TestLineChartOrderLine(t *testing.T) {
 	}
 }
 
+// TestProcessChartsWithoutBudget は、予算が未入力の工程の棒が 0 円ではなく「—」になり、値の並びが工程ごとに保たれることを確かめます。
+func TestProcessChartsWithoutBudget(t *testing.T) {
+	srv, _ := newSessionTestApp(t)
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	budget := int64(10000)
+	cost, _ := srv.processCharts(r, report.Report{Processes: []report.ProcessRow{
+		{Name: "設計", ActualCostYen: 5000},
+		{Name: "製造", BudgetYen: &budget, ActualCostYen: 2500},
+	}})
+	if b := cost.Rows[0].Bars; b[0].TipValue != "—" || b[0].Pct != 0 || b[2].Pct != 50 {
+		t.Fatalf("without budget = %+v", b)
+	}
+	if b := cost.Rows[1].Bars; b[0].TipValue != "¥10,000" || b[0].Pct != 100 || b[2].Pct != 25 {
+		t.Fatalf("with budget = %+v", b)
+	}
+}
+
 // TestChartTicksStayConsistent は、目盛りの文字と位置が合い、同じ値の目盛りが重ならないことを確かめます。
 func TestChartTicksStayConsistent(t *testing.T) {
-	c := newBarChart("t", []barSeries{{Label: "a", Class: "series-1"}}, []string{"x"}, []string{""}, [][]int64{{21}},
+	v := int64(21)
+	c := newBarChart("t", []barSeries{{Label: "a", Class: "series-1"}}, []string{"x"}, []string{""}, [][]*int64{{&v}},
 		func(n int64) string { return strconv.FormatInt(n, 10) })
 	if mid := c.Ticks[1]; mid.Label != "12" || mid.Pct != 48 {
 		t.Fatalf("middle tick of scale 25 = %+v", mid)

@@ -40,11 +40,43 @@ func TestBuildUsesLatestRateAndGrossMargin(t *testing.T) {
 	if !got.ActualKnown || got.UnsetMinutes != 0 {
 		t.Fatalf("known actual: %+v", got)
 	}
-	if !got.DerivedBudget || got.BudgetYen != 400000 {
-		t.Fatalf("budget should fall back to planned cost: %+v", got)
-	}
 	if got.PlannedMinutes != 4800 || got.ActualMinutes != 480 {
 		t.Fatalf("minutes planned=%d actual=%d", got.PlannedMinutes, got.ActualMinutes)
+	}
+}
+
+// TestBuildBudget は、予算が未入力の工程を予算超過にせず合計にも入れないこと、
+// 0 円と入力した工程は未入力と区別して超過を判定することを確かめます。
+func TestBuildBudget(t *testing.T) {
+	b := store.Bundle{
+		Project: store.Project{ID: "p", Status: "active"},
+		Lines: []store.ProcessLine{
+			{ID: "l1", ProcessName: "設計", PlannedMinutes: 480},
+			{ID: "l2", ProcessName: "製造", PlannedMinutes: 480, BudgetYen: store.Yen(0)},
+			{ID: "l3", ProcessName: "試験", PlannedMinutes: 480, BudgetYen: store.Yen(5000)},
+		},
+		Rates: []store.Rate{{PersonID: "h", RoleID: "pg", FromDate: "2026-01-01", HourlyYen: store.Yen(5000)}},
+	}
+	for _, line := range b.Lines {
+		b.Assignments = append(b.Assignments, store.Assignment{
+			ID: "a-" + line.ID, ProjectProcessID: line.ID, PersonID: "h", RoleID: "pg", RateKind: store.RateKindHourly,
+		})
+		b.Entries = append(b.Entries, store.TimeEntry{
+			ID: "e-" + line.ID, AssignmentID: "a-" + line.ID, WorkDate: "2026-04-02", Minutes: 60,
+		})
+	}
+	got := Build(b, time.Time{})
+	if got.BudgetYen != 5000 {
+		t.Fatalf("budget total = %d, want 5000", got.BudgetYen)
+	}
+	if p := got.Processes[0]; p.BudgetYen != nil || p.OverBudget || p.ActualCostYen != 5000 {
+		t.Fatalf("no budget: %+v", p)
+	}
+	if p := got.Processes[1]; p.BudgetYen == nil || !p.OverBudget {
+		t.Fatalf("zero budget: %+v", p)
+	}
+	if p := got.Processes[2]; p.BudgetYen == nil || p.OverBudget {
+		t.Fatalf("within budget: %+v", p)
 	}
 }
 
