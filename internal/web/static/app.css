@@ -33,7 +33,6 @@
   /* グラフの系列色。背景 --paper で色覚の差を検証済み（ライト #efefef） */
   --series-1: #257de0;
   --series-2: #f47230;
-  --series-3: #00b894;
   --meter-track: #cfe0f6;
   /* 端末にあるフォントだけ使う。英字は Nunito→Roboto→Segoe UI、日本語は Noto Sans JP */
   --font-ui: "Nunito", "Roboto", "Segoe UI", "Noto Sans JP", sans-serif;
@@ -75,7 +74,6 @@ html[data-theme="dark"] {
   /* グラフの系列色。背景 --paper で色覚の差を検証済み（ダーク #333333） */
   --series-1: #338ced;
   --series-2: #e76624;
-  --series-3: #00a888;
   --meter-track: #2b3f57;
   color-scheme: dark;
 }
@@ -725,6 +723,8 @@ tr.over, tr.over td:first-child { background: var(--over-bg); }
 .error { background: var(--error-bg); color: var(--danger); padding: 0.6rem 0.8rem; }
 .banner { background: var(--warn-bg); border: 1px solid var(--warn-line); padding: 0.6rem 0.8rem; }
 .note { color: var(--muted); font-size: 0.92rem; }
+/* アサイン・予実・スケジュールの、どの案件を見ているかの見出し。長い名前は折り返す */
+.project-heading { margin: 0.5rem 0 1rem; font-size: 1.25rem; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
 .card, section.danger { background: var(--paper); border: 1px solid var(--line); padding: 0.9rem 1rem; margin: 1rem 0; }
 section.danger { border-color: var(--danger-line); }
 .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 0.75rem; margin: 1rem 0; }
@@ -753,72 +753,18 @@ section.danger { border-color: var(--danger-line); }
 .project-card-head h3 { margin: 0; }
 .project-card-code,
 .project-card-period { color: var(--muted); font-size: 0.85rem; }
-.project-card-figures,
-.card-figures {
+.project-card-figures {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
   gap: 0.5rem 1rem;
   margin: 0;
 }
-:is(.project-card-figures, .card-figures) dt { color: var(--muted); font-size: 0.8rem; }
-:is(.project-card-figures, .card-figures) dd {
+.project-card-figures dt { color: var(--muted); font-size: 0.8rem; }
+.project-card-figures dd {
   margin: 0;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-/* 工程名や役割名のような文字の値は折り返す */
-.card-figures .text dd { white-space: normal; }
-/* 工程名は並ぶと長いので、横いっぱいを使う */
-.card-figures .wide { grid-column: 1 / -1; }
-/* カードの中は2列を基本にし、工程とタスクは3列（見積・実績・差分 / 予算・予定原価・実績原価）にそろえる */
-.card-figures { grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); }
-.card-figures.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.card-figures.cols-3 dt { font-size: 0.75rem; }
-/* 名前が折り返して行の高さが変わっても、同じ行の値は下端でそろえる */
-.card-figures > div { display: flex; flex-direction: column; justify-content: space-between; gap: 0.1rem; }
-/* 文字の値は下へ寄せず、名前のすぐ下に置く */
-.card-figures > div.text { justify-content: flex-start; }
-/* 3列は幅が狭いので、「※」などの印は値の直後に小さく付ける */
-.value-mark { margin-left: 0.15em; font-size: 0.75em; }
-
-/* 予実の画面の工程・タスク・人材。表だと狭い画面で列が読めないので、1件1枚のカードにする */
-.card-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
-  gap: 1rem;
-  margin: 1rem 0;
-  padding: 0;
-  list-style: none;
-}
-.card-list.compact { grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); }
-.data-card {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-  padding: 0.9rem 1rem;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-}
-.data-card.over {
-  background: var(--over-bg);
-  border-color: var(--danger);
-}
-.data-card-head { display: grid; gap: 0.15rem; }
-.data-card-head :is(h3, h4) { margin: 0; }
-.data-card-head h4 { font-size: 1.05rem; }
-/* タスクは工程ごとにまとめる。工程名の見出しの下に、その工程のタスクのカードを並べる */
-.task-group { margin: 1.25rem 0; }
-.task-group-title {
-  margin: 0 0 0.5rem;
-  padding-left: 0.6rem;
-  border-left: 4px solid var(--accent);
-  font-size: 1.1rem;
-}
-.task-group .card-list { margin-top: 0.5rem; }
-.data-card-sub { color: var(--muted); font-size: 0.85rem; }
-.data-card-flags { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; }
-.data-card-flags .flag { color: var(--danger); font-size: 0.85rem; font-weight: 600; }
 /* ボタンは下端にそろえる。カードの高さが行でそろうため */
 .project-card > .actions { margin-top: auto; }
 
@@ -861,24 +807,25 @@ section.danger { border-color: var(--danger-line); }
 .chart-legend li { display: inline-flex; align-items: center; gap: 0.35rem; }
 .swatch { width: 10px; height: 10px; border-radius: 2px; }
 .line-key { width: 16px; height: 2px; border-radius: 1px; }
-.swatch.series-1, .line-key.series-1 { background: var(--series-1); }
-.swatch.series-2 { background: var(--series-2); }
-.swatch.series-3 { background: var(--series-3); }
-.line-key.order { background: var(--muted); }
+.swatch.series-1 { background: var(--series-1); }
+.swatch.series-2, .line-key.series-2 { background: var(--series-2); }
+.line-key.order { background: var(--series-1); }
 .chart svg { display: block; overflow: visible; }
 .chart text { fill: var(--ink); font-size: 13px; }
 .chart text.tick { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .chart .grid { stroke: var(--line); stroke-width: 1; }
 .chart .series-1 { fill: var(--series-1); }
 .chart .series-2 { fill: var(--series-2); }
-.chart .series-3 { fill: var(--series-3); }
 .bar .hit { fill: transparent; }
 .bar:focus { outline: none; }
 .bar.is-active :is(.fill, .cap) { opacity: 0.75; }
 .bar:focus-visible .fill { stroke: var(--ink); stroke-width: 1.5; }
-.row-name .flag { fill: var(--danger); font-weight: 600; }
+/* 行の名前。入りきらないときは名前を省略し、超過の印は必ず残す */
+.row-name { display: flex; gap: 0.5rem; font-size: 13px; line-height: 20px; white-space: nowrap; }
+.row-name .name { overflow: hidden; text-overflow: ellipsis; }
+.row-name .flag { flex: none; color: var(--danger); font-weight: 600; }
 
-/* 予実の画面の工程別グラフ。広い画面では原価と工数を横に並べる */
+/* 予実の画面の横棒グラフ。広い画面では2つずつ横に並べる */
 .chart-pair {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
@@ -899,12 +846,12 @@ section.danger { border-color: var(--danger-line); }
 }
 .line-chart .trend {
   fill: none;
-  stroke: var(--series-1);
+  stroke: var(--series-2);
   stroke-width: 2;
   stroke-linejoin: round;
   stroke-linecap: round;
 }
-.line-chart .order { stroke: var(--muted); stroke-width: 1.5; }
+.line-chart .order { stroke: var(--series-1); stroke-width: 1.5; }
 .line-chart text.order-label { fill: var(--muted); font-size: 12px; }
 .line-chart text.end-label { font-weight: 600; }
 .line-chart .point .dot { stroke: var(--paper); stroke-width: 2; }
@@ -933,10 +880,10 @@ section.danger { border-color: var(--danger-line); }
 .chart-tip[hidden] { display: none; }
 .chart-tip-value { font-weight: 700; font-variant-numeric: tabular-nums; }
 .chart-tip-label { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--muted); }
+.chart-tip-note { font-variant-numeric: tabular-nums; }
 .chart-tip-key { flex: none; width: 14px; height: 2px; border-radius: 1px; background: var(--muted); }
 .chart-tip-key.series-1 { background: var(--series-1); }
 .chart-tip-key.series-2 { background: var(--series-2); }
-.chart-tip-key.series-3 { background: var(--series-3); }
 .chart-table { margin-top: 0.6rem; }
 .chart-table summary { cursor: pointer; color: var(--accent); font-size: 0.9rem; }
 .assign-list {
@@ -960,10 +907,6 @@ section.danger { border-color: var(--danger-line); }
   flex: 1 1 160px;
   max-width: 200px;
   min-width: 160px;
-}
-.assign-row > .field .field-value.num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
 }
 .assign-item .button-pair {
   flex: 0 0 auto;

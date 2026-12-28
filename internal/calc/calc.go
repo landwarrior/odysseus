@@ -56,11 +56,6 @@ func MonthlyCost(startDate, endDate string, monthlyYen int64) int64 {
 	return int64(months) * monthlyYen
 }
 
-// AssignmentPlannedCost は互換用です。準委任の予定原価は案件横断の按分（MonthlyPersonCosts）で求め、アサインには 0 を保存します。
-func AssignmentPlannedCost(startDate, endDate string, monthlyYen int64) int64 {
-	return MonthlyCost(startDate, endDate, monthlyYen)
-}
-
 // AccruedMonthlyCost は startDate〜endDate のうち、asOfDate までに掛かる暦月分の月間原価です。
 // 按分前の月額合計用。asOfDate が開始より前なら 0、終了より後なら期間全体と同じです。
 func AccruedMonthlyCost(startDate, endDate, asOfDate string, monthlyYen int64) int64 {
@@ -98,12 +93,6 @@ type MonthlyStake struct {
 	EndDate    string
 	MonthlyYen int64
 	HasRate    bool
-}
-
-// PersonProjectCost は準委任按分後の、人材×案件の予定・実績原価です。
-type PersonProjectCost struct {
-	PlannedYen int64
-	ActualYen  int64
 }
 
 // AllocateByWeights は totalYen を weights（キー→重み）の比で分けます。
@@ -194,14 +183,15 @@ func monthOverlaps(startDate, endDate, ym string) bool {
 	return !end.Before(monthStart) && !start.After(monthEnd)
 }
 
-// MonthlyPersonCosts は準委任の予定・実績原価を、人×月で1回だけ計上し受注金額比で案件へ按分します。
+// MonthlyPersonCosts は準委任の実績原価を、人×月で1回だけ計上し受注金額比で案件へ按分します。
+// 結果のキーは PersonProjectKey です。月間単価が取れない月は計上しません（未設定かどうかは呼び出し側で見ます）。
 // orders は案件 ID → 受注金額（nil は母数から外し、その案件への按分は 0）。
 // asOfDate は実績の計上上限日（YYYY-MM-DD）。
-// rateMissing が真のときは、どれかの月で月間単価が取れず実績原価は未確定です。
-func MonthlyPersonCosts(stakes []MonthlyStake, orders map[string]*int64, asOfDate string) (byPersonProject map[string]PersonProjectCost, rateMissing bool) {
-	byPersonProject = map[string]PersonProjectCost{}
+// 稼働時間による精算（上限超過の追加や下限割れの控除）は考慮せず、月額をそのまま使います。
+func MonthlyPersonCosts(stakes []MonthlyStake, orders map[string]*int64, asOfDate string) map[string]int64 {
+	byPersonProject := map[string]int64{}
 	if len(stakes) == 0 {
-		return byPersonProject, false
+		return byPersonProject
 	}
 	people := map[string]struct{}{}
 	var rangeStart, rangeEnd string
@@ -225,14 +215,16 @@ func MonthlyPersonCosts(stakes []MonthlyStake, orders map[string]*int64, asOfDat
 	}
 	for personID := range people {
 		for _, ym := range months {
+			if !asOfMonths[ym] {
+				continue
+			}
 			var monthlyYen int64
-			var sawStake, sawRate bool
+			var sawRate bool
 			weights := map[string]int64{}
 			for _, s := range stakes {
 				if s.PersonID != personID || !monthOverlaps(s.StartDate, s.EndDate, ym) {
 					continue
 				}
-				sawStake = true
 				if s.HasRate {
 					sawRate = true
 					if s.MonthlyYen > monthlyYen {
@@ -243,45 +235,21 @@ func MonthlyPersonCosts(stakes []MonthlyStake, orders map[string]*int64, asOfDat
 					weights[s.ProjectID] = *amt
 				}
 			}
-			if !sawStake {
-				continue
-			}
 			if !sawRate {
-				rateMissing = true
 				continue
 			}
 			shares := AllocateByWeights(monthlyYen, weights)
 			for projectID, yen := range shares {
-				key := personID + "\x00" + projectID
-				cur := byPersonProject[key]
-				cur.PlannedYen += yen
-				if asOfMonths[ym] {
-					cur.ActualYen += yen
-				}
-				byPersonProject[key] = cur
+				byPersonProject[PersonProjectKey(personID, projectID)] += yen
 			}
 		}
 	}
-	return byPersonProject, rateMissing
+	return byPersonProject
 }
 
 // PersonProjectKey は MonthlyPersonCosts の map キーです。
 func PersonProjectKey(personID, projectID string) string {
 	return personID + "\x00" + projectID
-}
-
-// RemainingCost は planned（予定原価）から actual（実績原価）を引いた残りです。
-// actual が planned 以上なら 0 を返します。
-func RemainingCost(planned, actual int64) int64 {
-	if actual >= planned {
-		return 0
-	}
-	return planned - actual
-}
-
-// GrossMargin は orderAmount（受注金額）から actualCost（実績原価）と remainingCost（残予定原価）を引いた粗利です。
-func GrossMargin(orderAmount, actualCost, remainingCost int64) int64 {
-	return orderAmount - actualCost - remainingCost
 }
 
 // ParseHours は raw（画面の時間。0.1 刻み）を分にします。

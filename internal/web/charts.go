@@ -48,8 +48,8 @@ func (s *Server) newMeter(r *http.Request, label string, value, limit int64) met
 // homeMeters はホームのカードに出す、原価と工数の2本です。
 func (s *Server) homeMeters(r *http.Request, rep report.Report) []meterView {
 	return []meterView{
-		// 実績原価は受注金額と比べます。予定原価は準委任だけで請負を含まず、予算は準委任を含まないため、
-		// どちらと比べても実績原価と範囲がそろいません。受注金額が未設定なら棒は出しません。
+		// 実績原価は受注金額と比べます。予算は準委任を含まず、請負と準委任を含む実績原価と範囲がそろわないためです。
+		// 受注金額が未設定なら棒は出しません。
 		s.newMeter(r, s.T(r, "chart.cost_vs_order"), rep.ActualCostYen, orderYen(rep.OrderAmount)),
 		s.newMeter(r, s.T(r, "chart.effort_vs_plan"), rep.ActualMinutes, rep.PlannedMinutes),
 	}
@@ -70,22 +70,34 @@ type barSeries struct {
 }
 
 // barMark は横棒1本です。Y は棒の上端（px）、Pct は幅（%）です。
-// TipValue と TipLabel はツールチップに出す値と名前（工程名と系列名）です。
+// TipValue と TipLabel はツールチップに出す値と名前（行の名前と系列名）です。
+// TipNote はその下に出す補足（差分など）です。空なら出しません。
 type barMark struct {
 	Class    string
 	Y        int
 	Pct      float64
 	TipValue string
 	TipLabel string
+	TipNote  string
 }
 
-// barRow は工程1つ分の棒の組です。NameY は名前の行の基線（px）です。
+// barRow は1行（工程・タスク）分の棒の組です。NameY は名前の行の上端（px）です。
 // Flag が空でないときは、名前の横に超過の印として出します。
 type barRow struct {
 	Name  string
 	NameY int
 	Flag  string
 	Bars  []barMark
+}
+
+// barInput は横棒グラフの1行の元の値です。Values は系列の順で、最後が実績です。
+// Flag は名前の横に出す超過の印、Note はツールチップに出す補足（差分など）、LastMark は実績の値に付ける印です。どれも空なら出しません。
+type barInput struct {
+	Name     string
+	Flag     string
+	Note     string
+	LastMark string
+	Values   []*int64
 }
 
 // chartTick は軸の目盛り1つです。Pct は横位置（%）、Anchor は SVG の text-anchor です。
@@ -95,7 +107,7 @@ type chartTick struct {
 	Anchor string
 }
 
-// barChart は工程ごとの横棒グラフです。全工程で同じ目盛りを使います。
+// barChart は工程・タスクごとの横棒グラフです。全部の行で同じ目盛りを使います。
 // Height は SVG の高さ（px）で、目盛りの文字の帯を含みます。AxisY は目盛りの文字の基線です。
 type barChart struct {
 	Title  string
@@ -117,12 +129,11 @@ const (
 )
 
 // newBarChart は rows の値（行×系列）から横棒グラフを組み立てます。
-// names は行の名前、flags は行ごとの超過の印（空なら出さない）、format は値を文字にする関数です。
+// top は目盛りの上端の下限で、別のグラフと目盛りをそろえるときに渡します（要らなければ 0）。format は値を文字にする関数です。
 // 値が nil（未入力）の棒は、幅を 0 にしてツールチップに「—」と出します。
-func newBarChart(title string, series []barSeries, names, flags []string, values [][]*int64, format func(int64) string) barChart {
-	var top int64
-	for _, row := range values {
-		for _, v := range row {
+func newBarChart(title string, series []barSeries, rows []barInput, top int64, format func(int64) string) barChart {
+	for _, in := range rows {
+		for _, v := range in.Values {
 			if v != nil {
 				top = max(top, *v)
 			}
@@ -131,19 +142,23 @@ func newBarChart(title string, series []barSeries, names, flags []string, values
 	scale := niceCeil(top)
 	c := barChart{Title: title, Series: series}
 	y := 0
-	for i, name := range names {
-		row := barRow{Name: name, NameY: y + 15, Flag: flags[i]}
+	for _, in := range rows {
+		row := barRow{Name: in.Name, NameY: y, Flag: in.Flag}
 		y += barNameH
-		for j, v := range values[i] {
+		for j, v := range in.Values {
 			mark := barMark{
 				Class:    series[j].Class,
 				Y:        y,
 				TipValue: "—",
-				TipLabel: name + " · " + series[j].Label,
+				TipLabel: in.Name + " · " + series[j].Label,
+				TipNote:  in.Note,
 			}
 			if v != nil {
 				mark.Pct = pctOf(*v, scale)
 				mark.TipValue = format(*v)
+				if j == len(in.Values)-1 {
+					mark.TipValue += in.LastMark
+				}
 			}
 			row.Bars = append(row.Bars, mark)
 			y += barThick + barGap
@@ -165,30 +180,86 @@ func newBarChart(title string, series []barSeries, names, flags []string, values
 
 // processCharts は予実の画面に出す、工程ごとの原価と工数の横棒グラフです。
 func (s *Server) processCharts(r *http.Request, rep report.Report) (cost, effort barChart) {
-	budget := barSeries{Label: s.T(r, "projects.budget"), Class: "series-1"}
-	planned := barSeries{Label: s.T(r, "report.planned_cost"), Class: "series-2"}
-	actual := barSeries{Label: s.T(r, "report.actual_cost"), Class: "series-3"}
-	plannedEffort := barSeries{Label: s.T(r, "chart.planned_effort"), Class: "series-2"}
-	actualEffort := barSeries{Label: s.T(r, "chart.actual_effort"), Class: "series-3"}
-
-	var names, costFlags, effortFlags []string
-	var costs, efforts [][]*int64
+	var costs, efforts []barInput
 	for _, p := range rep.Processes {
-		names = append(names, p.Name)
-		costs = append(costs, []*int64{p.BudgetYen, &p.PlannedCostYen, &p.ActualCostYen})
-		// 工数は 0.1 人日の個数で比べます。分のままだと目盛りが半端な人日になるためです。
-		plannedTenths := calc.PersonDayTenths(p.PlannedMinutes, s.cfg.StandardMinutes)
-		actualTenths := calc.PersonDayTenths(p.ActualMinutes, s.cfg.StandardMinutes)
-		efforts = append(efforts, []*int64{&plannedTenths, &actualTenths})
-		costFlags = append(costFlags, flagIf(p.OverBudget, s.T(r, "chart.over_budget")))
-		effortFlags = append(effortFlags, flagIf(p.OverPlan, s.T(r, "chart.over_plan")))
+		row := barInput{
+			Name:   p.Name,
+			Flag:   flagIf(p.OverBudget, s.T(r, "chart.over_budget")),
+			Values: []*int64{p.BudgetYen, &p.ActualCostYen},
+			// 単価が未設定の実績は金額に含めていないので、印を付けます。
+			LastMark: flagIf(p.UnsetMinutes > 0, " ※"),
+		}
+		if p.BudgetYen != nil {
+			row.Note = s.diffText(r, calc.FormatYen(*p.BudgetYen-p.ActualCostYen), p.OverBudget)
+		}
+		costs = append(costs, row)
+		efforts = append(efforts, s.effortRow(r, p.Name, p.PlannedMinutes, p.ActualMinutes, p.OverPlan))
 	}
-	pdays := func(tenths int64) string {
+	costSeries := []barSeries{
+		{Label: s.T(r, "projects.budget"), Class: "series-1"},
+		{Label: s.T(r, "report.actual_cost"), Class: "series-2"},
+	}
+	cost = newBarChart(s.T(r, "chart.process_cost"), costSeries, costs, 0, calc.FormatYen)
+	effort = newBarChart(s.T(r, "chart.process_effort"), s.effortSeries(r), efforts, 0, s.tenthsText(r))
+	return cost, effort
+}
+
+// taskCharts は予実の画面に出す、タスクごとの工数の横棒グラフです。工程ごとに1つで、題名は工程名です。
+// 工程をまたいで棒の長さを比べられるよう、目盛りは全工程でそろえます。
+func (s *Server) taskCharts(r *http.Request, rep report.Report) []barChart {
+	var top int64
+	for _, task := range rep.Tasks {
+		top = max(top, s.tenths(task.PlannedMinutes), s.tenths(task.ActualMinutes))
+	}
+	var charts []barChart
+	for _, group := range groupTasks(rep.Tasks) {
+		var rows []barInput
+		for _, task := range group.Tasks {
+			rows = append(rows, s.effortRow(r, task.Name, task.PlannedMinutes, task.ActualMinutes, task.OverPlan))
+		}
+		charts = append(charts, newBarChart(group.ProcessName, s.effortSeries(r), rows, top, s.tenthsText(r)))
+	}
+	return charts
+}
+
+// effortSeries は予定工数と実績工数の系列です。
+func (s *Server) effortSeries(r *http.Request) []barSeries {
+	return []barSeries{
+		{Label: s.T(r, "chart.planned_effort"), Class: "series-1"},
+		{Label: s.T(r, "chart.actual_effort"), Class: "series-2"},
+	}
+}
+
+// effortRow は予定と実績の工数を比べる1行です。差分は、画面に出す人日どうしで引きます。
+func (s *Server) effortRow(r *http.Request, name string, plannedMinutes, actualMinutes int64, over bool) barInput {
+	planned, actual := s.tenths(plannedMinutes), s.tenths(actualMinutes)
+	return barInput{
+		Name:   name,
+		Flag:   flagIf(over, s.T(r, "chart.over_plan")),
+		Note:   s.diffText(r, s.tenthsText(r)(planned-actual), over),
+		Values: []*int64{&planned, &actual},
+	}
+}
+
+// tenths は minutes を 0.1 人日の個数にします。分のままだと目盛りが半端な人日になるためです。
+func (s *Server) tenths(minutes int64) int64 {
+	return calc.PersonDayTenths(minutes, s.cfg.StandardMinutes)
+}
+
+// tenthsText は 0.1 人日の個数を「n.n 人日」の文字にする関数を返します。
+func (s *Server) tenthsText(r *http.Request) func(int64) string {
+	return func(tenths int64) string {
 		return s.T(r, "chart.pdays", "pdays", calc.FormatPersonDayTenths(tenths))
 	}
-	cost = newBarChart(s.T(r, "chart.process_cost"), []barSeries{budget, planned, actual}, names, costFlags, costs, calc.FormatYen)
-	effort = newBarChart(s.T(r, "chart.process_effort"), []barSeries{plannedEffort, actualEffort}, names, effortFlags, efforts, pdays)
-	return cost, effort
+}
+
+// diffText はツールチップに出す差分の文です。value は予算・予定から実績を引いた値です。
+// over のときは超過と添えます。
+func (s *Server) diffText(r *http.Request, value string, over bool) string {
+	if over {
+		return s.T(r, "chart.diff_over", "value", value)
+	}
+	return s.T(r, "chart.diff", "value", value)
 }
 
 // flagIf は on のときだけ label を返します。
@@ -246,7 +317,7 @@ const (
 )
 
 // newLineChart は points（月末ごとの累計）と受注金額 orderYen から折れ線グラフを組み立てます。
-// 横線を受注金額にするのは、累計が請負と準委任を含み、予算は準委任を、予定原価は請負を含まないためです。
+// 横線を受注金額にするのは、累計が請負と準委任を含み、予算は準委任を含まないためです。
 // orderYen が 0 以下（受注金額が未設定）なら横線は出しません。
 func (s *Server) newLineChart(r *http.Request, points []report.MonthPoint, orderYen int64) lineChart {
 	c := lineChart{Title: s.T(r, "chart.monthly_cost"), PlotH: linePlotH}

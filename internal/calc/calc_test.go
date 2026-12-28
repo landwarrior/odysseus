@@ -25,18 +25,12 @@ func TestCostYen(t *testing.T) {
 	}
 }
 
-func TestMonthlyAndAssignmentCost(t *testing.T) {
+func TestMonthlyAndAccruedCost(t *testing.T) {
 	if got := MonthlyCost("2026-04-01", "2026-04-30", 400000); got != 400000 {
 		t.Fatalf("one month = %d", got)
 	}
 	if got := MonthlyCost("2026-04-15", "2026-06-10", 100000); got != 300000 {
 		t.Fatalf("three months = %d", got)
-	}
-	if got := AssignmentPlannedCost("2026-04-01", "2026-04-30", 400000); got != 400000 {
-		t.Fatalf("assignment planned = %d", got)
-	}
-	if got := AssignmentPlannedCost("2026-04-01", "2026-04-30", 0); got != 0 {
-		t.Fatalf("no monthly = %d", got)
 	}
 	if got := AccruedMonthlyCost("2026-04-01", "2026-06-30", "2026-05-15", 100000); got != 200000 {
 		t.Fatalf("accrued through May = %d", got)
@@ -78,20 +72,14 @@ func TestMonthlyPersonCostsSingleAndSplit(t *testing.T) {
 		{PersonID: "h", ProjectID: "p1", StartDate: "2026-04-01", EndDate: "2026-04-30", MonthlyYen: 300000, HasRate: true},
 		{PersonID: "h", ProjectID: "p2", StartDate: "2026-04-01", EndDate: "2026-04-30", MonthlyYen: 300000, HasRate: true},
 	}
-	got, missing := MonthlyPersonCosts(stakes, orders, "2026-04-15")
-	if missing {
-		t.Fatal("rate missing")
-	}
+	got := MonthlyPersonCosts(stakes, orders, "2026-04-15")
 	p1 := got[PersonProjectKey("h", "p1")]
 	p2 := got[PersonProjectKey("h", "p2")]
-	if p1.PlannedYen != 200000 || p1.ActualYen != 200000 {
+	if p1 != 200000 {
 		t.Fatalf("p1 = %+v", p1)
 	}
-	if p2.PlannedYen != 100000 || p2.ActualYen != 100000 {
+	if p2 != 100000 {
 		t.Fatalf("p2 = %+v", p2)
-	}
-	if p1.PlannedYen+p2.PlannedYen != 300000 {
-		t.Fatalf("total %d", p1.PlannedYen+p2.PlannedYen)
 	}
 }
 
@@ -101,24 +89,12 @@ func TestMonthlyPersonCostsSkipsNilOrder(t *testing.T) {
 		{PersonID: "h", ProjectID: "p1", StartDate: "2026-04-01", EndDate: "2026-04-30", MonthlyYen: 100000, HasRate: true},
 		{PersonID: "h", ProjectID: "p2", StartDate: "2026-04-01", EndDate: "2026-04-30", MonthlyYen: 100000, HasRate: true},
 	}
-	got, _ := MonthlyPersonCosts(stakes, map[string]*int64{"p1": &order, "p2": nil}, "2026-04-30")
-	if got[PersonProjectKey("h", "p1")].PlannedYen != 100000 {
+	got := MonthlyPersonCosts(stakes, map[string]*int64{"p1": &order, "p2": nil}, "2026-04-30")
+	if got[PersonProjectKey("h", "p1")] != 100000 {
 		t.Fatalf("p1 should take all: %+v", got)
 	}
 	if _, ok := got[PersonProjectKey("h", "p2")]; ok {
 		t.Fatalf("p2 should get nothing: %+v", got)
-	}
-}
-
-func TestRemainingAndGross(t *testing.T) {
-	if got := RemainingCost(400000, 40000); got != 360000 {
-		t.Fatalf("remaining = %d", got)
-	}
-	if got := RemainingCost(100, 150); got != 0 {
-		t.Fatalf("remaining over = %d", got)
-	}
-	if got := GrossMargin(1000000, 40000, 360000); got != 600000 {
-		t.Fatalf("gross = %d", got)
 	}
 }
 

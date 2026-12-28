@@ -340,13 +340,14 @@ func (s *Store) GetAssignment(ctx context.Context, assignmentID string) (Assignm
 
 // CreateAssignment は in を登録し、新しいアサイン ID を返します。
 // 同じ工程に同じ人がいると ErrConflict です。
+// planned_cost_yen は使わなくなった列です。NOT NULL なので 0 を入れます。
 func (s *Store) CreateAssignment(ctx context.Context, in AssignmentWrite) (string, error) {
 	assignmentID := newID()
 	_, err := s.db.Exec(ctx, `
 		INSERT INTO assignment (
 			id, project_process_id, person_id, role_id, start_date, end_date, rate_kind, planned_cost_yen, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		assignmentID, in.ProjectProcessID, in.PersonID, in.RoleID, in.StartDate, in.EndDate, in.RateKind, in.PlannedCostYen, now(), now())
+		) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+		assignmentID, in.ProjectProcessID, in.PersonID, in.RoleID, in.StartDate, in.EndDate, in.RateKind, now(), now())
 	if err != nil {
 		return "", mapWriteErr(err)
 	}
@@ -357,9 +358,9 @@ func (s *Store) CreateAssignment(ctx context.Context, in AssignmentWrite) (strin
 func (s *Store) UpdateAssignment(ctx context.Context, assignmentID string, in AssignmentWrite) error {
 	res, err := s.db.Exec(ctx, `
 		UPDATE assignment
-		SET person_id = ?, role_id = ?, start_date = ?, end_date = ?, rate_kind = ?, planned_cost_yen = ?, updated_at = ?
+		SET person_id = ?, role_id = ?, start_date = ?, end_date = ?, rate_kind = ?, updated_at = ?
 		WHERE id = ?`,
-		in.PersonID, in.RoleID, in.StartDate, in.EndDate, in.RateKind, in.PlannedCostYen, now(), assignmentID)
+		in.PersonID, in.RoleID, in.StartDate, in.EndDate, in.RateKind, now(), assignmentID)
 	if err != nil {
 		return mapWriteErr(err)
 	}
@@ -892,7 +893,7 @@ const assignmentSelect = `
 	SELECT a.id, a.project_process_id, pp.project_id, project.code, project.name, process.name,
 		a.person_id, person.code,
 		CASE WHEN person.name_kana = '' THEN person.name ELSE person.name || ' ' || person.name_kana END,
-		a.role_id, role.name, a.start_date, a.end_date, a.rate_kind, a.planned_cost_yen
+		a.role_id, role.name, a.start_date, a.end_date, a.rate_kind
 	FROM assignment a
 	JOIN project_process pp ON pp.id = a.project_process_id
 	JOIN project ON project.id = pp.project_id
@@ -1005,7 +1006,7 @@ func scanAssignment(row scanner) (Assignment, error) {
 	err := row.Scan(
 		&a.ID, &a.ProjectProcessID, &a.ProjectID, &a.ProjectCode, &a.ProjectName, &a.ProcessName,
 		&a.PersonID, &a.PersonCode, &a.PersonName,
-		&a.RoleID, &a.RoleName, &a.StartDate, &a.EndDate, &a.RateKind, &a.PlannedCostYen)
+		&a.RoleID, &a.RoleName, &a.StartDate, &a.EndDate, &a.RateKind)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Assignment{}, ErrNotFound
 	}

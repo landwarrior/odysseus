@@ -1,5 +1,5 @@
 // グラフのツールチップ。ブラウザ標準の title は見た目がブラウザごとに違うため、自前で出す。
-// 値と名前は data-tip-value / data-tip-label から textContent で入れる（登録データを HTML として扱わない）。
+// 値・名前・補足は data-tip-value / data-tip-label / data-tip-note から textContent で入れる（登録データを HTML として扱わない）。
 // 折れ線は、ポインタの横位置に一番近い点を選び、縦の補助線を引く。
 (function () {
   var tip = null;
@@ -24,6 +24,9 @@
     row.appendChild(label);
     tip.appendChild(value);
     tip.appendChild(row);
+    var note = document.createElement("span");
+    note.className = "chart-tip-note";
+    tip.appendChild(note);
     document.body.appendChild(tip);
     return tip;
   }
@@ -66,6 +69,10 @@
     el.querySelector(".chart-tip-value").textContent = mark.getAttribute("data-tip-value");
     el.querySelector(".chart-tip-label span:last-child").textContent = mark.getAttribute("data-tip-label");
     el.querySelector(".chart-tip-key").className = "chart-tip-key " + (mark.getAttribute("data-tip-series") || "");
+    // 補足（差分など）は横棒だけにある。無いときは行ごと隠す。
+    var note = el.querySelector(".chart-tip-note");
+    note.textContent = mark.getAttribute("data-tip-note") || "";
+    note.hidden = !note.textContent;
     el.hidden = false;
     moveCrosshair(mark);
     place(anchor || markRect(mark));
