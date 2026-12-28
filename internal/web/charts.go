@@ -193,7 +193,7 @@ func (s *Server) processCharts(r *http.Request, rep report.Report) (cost, effort
 			row.Note = s.diffText(r, calc.FormatYen(*p.BudgetYen-p.ActualCostYen), p.OverBudget)
 		}
 		costs = append(costs, row)
-		efforts = append(efforts, s.effortRow(r, p.Name, p.PlannedMinutes, p.ActualMinutes, p.OverPlan))
+		efforts = append(efforts, s.effortRow(r, p.Name, p.PlannedMinutes, p.ActualMinutes))
 	}
 	costSeries := []barSeries{
 		{Label: s.T(r, "projects.budget"), Class: "series-1"},
@@ -215,7 +215,7 @@ func (s *Server) taskCharts(r *http.Request, rep report.Report) []barChart {
 	for _, group := range groupTasks(rep.Tasks) {
 		var rows []barInput
 		for _, task := range group.Tasks {
-			rows = append(rows, s.effortRow(r, task.Name, task.PlannedMinutes, task.ActualMinutes, task.OverPlan))
+			rows = append(rows, s.effortRow(r, task.Name, task.PlannedMinutes, task.ActualMinutes))
 		}
 		charts = append(charts, newBarChart(group.ProcessName, s.effortSeries(r), rows, top, s.tenthsText(r)))
 	}
@@ -230,9 +230,11 @@ func (s *Server) effortSeries(r *http.Request) []barSeries {
 	}
 }
 
-// effortRow は予定と実績の工数を比べる1行です。差分は、画面に出す人日どうしで引きます。
-func (s *Server) effortRow(r *http.Request, name string, plannedMinutes, actualMinutes int64, over bool) barInput {
+// effortRow は予定と実績の工数を比べる1行です。差分も超過も、画面に出す人日どうしで比べます。
+// 分で比べると、同じ人日に見えるのに超過と出ることがあるためです。
+func (s *Server) effortRow(r *http.Request, name string, plannedMinutes, actualMinutes int64) barInput {
 	planned, actual := s.tenths(plannedMinutes), s.tenths(actualMinutes)
+	over := actual > planned
 	return barInput{
 		Name:   name,
 		Flag:   flagIf(over, s.T(r, "chart.over_plan")),

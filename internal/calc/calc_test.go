@@ -72,7 +72,7 @@ func TestMonthlyPersonCostsSingleAndSplit(t *testing.T) {
 		{PersonID: "h", ProjectID: "p1", StartDate: "2026-04-01", EndDate: "2026-04-30", MonthlyYen: 300000, HasRate: true},
 		{PersonID: "h", ProjectID: "p2", StartDate: "2026-04-01", EndDate: "2026-04-30", MonthlyYen: 300000, HasRate: true},
 	}
-	got := MonthlyPersonCosts(stakes, orders, "2026-04-15")
+	got, _ := MonthlyPersonCosts(stakes, orders, "2026-04-15")
 	p1 := got[PersonProjectKey("h", "p1")]
 	p2 := got[PersonProjectKey("h", "p2")]
 	if p1 != 200000 {
@@ -89,7 +89,7 @@ func TestMonthlyPersonCostsSkipsNilOrder(t *testing.T) {
 		{PersonID: "h", ProjectID: "p1", StartDate: "2026-04-01", EndDate: "2026-04-30", MonthlyYen: 100000, HasRate: true},
 		{PersonID: "h", ProjectID: "p2", StartDate: "2026-04-01", EndDate: "2026-04-30", MonthlyYen: 100000, HasRate: true},
 	}
-	got := MonthlyPersonCosts(stakes, map[string]*int64{"p1": &order, "p2": nil}, "2026-04-30")
+	got, _ := MonthlyPersonCosts(stakes, map[string]*int64{"p1": &order, "p2": nil}, "2026-04-30")
 	if got[PersonProjectKey("h", "p1")] != 100000 {
 		t.Fatalf("p1 should take all: %+v", got)
 	}
@@ -200,5 +200,24 @@ func TestYen(t *testing.T) {
 	}
 	if _, err := ParseYen("-1"); err != ErrFormat {
 		t.Fatalf("bad yen: %v", err)
+	}
+}
+
+// TestMonthlyPersonCostsUnset は、同じ月の別のアサインに月額があれば未設定にせず、
+// どこにも無い月だけを、その月に参画している案件の未設定とし、始まっていない月は数えないことを確かめます。
+func TestMonthlyPersonCostsUnset(t *testing.T) {
+	orders := map[string]*int64{"p1": yenPtr(1000000), "p2": yenPtr(1000000)}
+	stakes := []MonthlyStake{
+		{PersonID: "a", ProjectID: "p1", StartDate: "2026-04-01", EndDate: "2026-04-30", MonthlyYen: 400000, HasRate: true},
+		{PersonID: "a", ProjectID: "p1", StartDate: "2026-04-01", EndDate: "2026-04-30"},
+		{PersonID: "b", ProjectID: "p1", StartDate: "2026-04-01", EndDate: "2026-04-30"},
+		{PersonID: "c", ProjectID: "p2", StartDate: "2026-06-01", EndDate: "2026-06-30"},
+	}
+	got, unset := MonthlyPersonCosts(stakes, orders, "2026-05-31")
+	if got[PersonProjectKey("a", "p1")] != 400000 {
+		t.Errorf("costs = %v", got)
+	}
+	if len(unset) != 1 || !unset[PersonProjectKey("b", "p1")] {
+		t.Errorf("unset = %v", unset)
 	}
 }

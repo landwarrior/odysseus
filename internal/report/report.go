@@ -15,7 +15,7 @@ import (
 // HasHourly は請負のアサインか工程の予算があるとき真です。偽なら、画面は工程ごとの金額を出しません。
 // OrderAmount が未設定なら GrossMargin も nil で、画面では未設定と出します。
 // ActualKnown が偽のときは、単価の無い人がいて、その分を金額に含めていません。
-// UnsetHourlyPeople は時間単価の無い実績がある請負の人、UnsetMonthlyPeople は月間単価の無い準委任の人の名前です（重複なし）。
+// UnsetHourlyPeople は時間単価の無い実績がある請負の人、UnsetMonthlyPeople は月間単価が無く計上できなかった月がある準委任の人の名前です（重複なし）。
 // UnsetMinutes は請負の、単価の無い実績の分数です。
 type Report struct {
 	OrderAmount           *int64
@@ -37,7 +37,6 @@ type Report struct {
 
 // ProcessRow は工程1行の予実です。
 // BudgetYen が nil のときは予算が未入力です。予算超過は判定しません。
-// OverPlan が真のときは、実績工数が工程の予定工数を超えています。
 // 準委任の原価は工程には載せません（案件合計のみ）。
 type ProcessRow struct {
 	Name           string
@@ -47,16 +46,14 @@ type ProcessRow struct {
 	ActualCostYen  int64
 	UnsetMinutes   int64
 	OverBudget     bool
-	OverPlan       bool
 }
 
-// TaskRow はタスク1行の見積と実績です。OverPlan が真のときは実績が見積を超えています。
+// TaskRow はタスク1行の見積と実績です。
 type TaskRow struct {
 	ProcessName    string
 	Name           string
 	PlannedMinutes int64
 	ActualMinutes  int64
-	OverPlan       bool
 }
 
 // Build は b だけから予実を計算します。準委任の按分は b 内の案件・アサインだけで行います。
@@ -123,7 +120,7 @@ func BuildWithContext(b store.Bundle, peers []store.Bundle, asOf time.Time) Repo
 			stakes = append(stakes, stake)
 		}
 	}
-	monthlyCosts := calc.MonthlyPersonCosts(stakes, orders, asOfDate)
+	monthlyCosts, monthlyUnset := calc.MonthlyPersonCosts(stakes, orders, asOfDate)
 
 	rep := Report{
 		OrderAmount: b.Project.OrderAmount,
@@ -131,7 +128,6 @@ func BuildWithContext(b store.Bundle, peers []store.Bundle, asOf time.Time) Repo
 	}
 	monthlySeen := map[string]bool{}
 	unsetHourly := map[string]bool{}
-	unsetMonthly := map[string]bool{}
 
 	for _, line := range b.Lines {
 		row := ProcessRow{
@@ -150,15 +146,12 @@ func BuildWithContext(b store.Bundle, peers []store.Bundle, asOf time.Time) Repo
 				// 準委任の原価は人ごとに1回だけ足します（複数の工程にいても同じ月額のため）。
 				if !monthlySeen[a.PersonID] {
 					monthlySeen[a.PersonID] = true
-					cost := monthlyCosts[calc.PersonProjectKey(a.PersonID, b.Project.ID)]
-					rep.MonthlyCostYen += cost
-					rep.ActualCostYen += cost
-				}
-				rate, hasRate := rateAt(idx, a.PersonID, a.RoleID, a.StartDate)
-				if !hasRate || rate.MonthlyYen == nil {
-					rep.ActualKnown = false
-					if !unsetMonthly[a.PersonID] {
-						unsetMonthly[a.PersonID] = true
+					key := calc.PersonProjectKey(a.PersonID, b.Project.ID)
+					rep.MonthlyCostYen += monthlyCosts[key]
+					rep.ActualCostYen += monthlyCosts[key]
+					// 警告は、原価の計算で実際に計上できなかった人だけに出します。
+					if monthlyUnset[key] {
+						rep.ActualKnown = false
 						rep.UnsetMonthlyPeople = append(rep.UnsetMonthlyPeople, a.PersonName)
 					}
 				}
@@ -188,7 +181,6 @@ func BuildWithContext(b store.Bundle, peers []store.Bundle, asOf time.Time) Repo
 			row.BudgetYen = line.BudgetYen
 			row.OverBudget = row.ActualMinutes > 0 && row.ActualCostYen > *line.BudgetYen
 		}
-		row.OverPlan = row.ActualMinutes > row.PlannedMinutes
 		rep.Processes = append(rep.Processes, row)
 	}
 
@@ -205,7 +197,6 @@ func BuildWithContext(b store.Bundle, peers []store.Bundle, asOf time.Time) Repo
 			Name:           task.Name,
 			PlannedMinutes: task.PlannedMinutes,
 			ActualMinutes:  actual,
-			OverPlan:       actual > task.PlannedMinutes,
 		})
 	}
 	if rep.OrderAmount != nil {

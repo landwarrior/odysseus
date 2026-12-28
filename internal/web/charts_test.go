@@ -134,7 +134,7 @@ func TestProcessChartsDiff(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
 	budget := int64(10000)
 	cost, effort := srv.processCharts(r, report.Report{Processes: []report.ProcessRow{
-		{Name: "設計", BudgetYen: &budget, ActualCostYen: 12500, OverBudget: true, PlannedMinutes: 480, ActualMinutes: 960, OverPlan: true},
+		{Name: "設計", BudgetYen: &budget, ActualCostYen: 12500, OverBudget: true, PlannedMinutes: 480, ActualMinutes: 960},
 		{Name: "製造", ActualCostYen: 2500, UnsetMinutes: 60, PlannedMinutes: 960, ActualMinutes: 480},
 	}})
 	for _, c := range []struct{ got, want string }{
@@ -151,12 +151,24 @@ func TestProcessChartsDiff(t *testing.T) {
 	}
 }
 
+// TestEffortRowOver は、超過を画面に出す人日で判定し、差分 0.0 人日を超過と出さないことを確かめます。
+func TestEffortRowOver(t *testing.T) {
+	srv, _ := newSessionTestApp(t)
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	if row := srv.effortRow(r, "設計", 480, 492); row.Flag != "" || row.Note != "差分 0.0 人日" {
+		t.Errorf("same person-days = %+v", row)
+	}
+	if row := srv.effortRow(r, "設計", 480, 528); row.Flag != "工数超過" || row.Note != "差分 -0.1 人日（超過）" {
+		t.Errorf("over = %+v", row)
+	}
+}
+
 // TestTaskCharts は、工程ごとに1つのグラフになり、目盛りがそろい、超過と差分が出ることを確かめます。
 func TestTaskCharts(t *testing.T) {
 	srv, _ := newSessionTestApp(t)
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
 	got := srv.taskCharts(r, report.Report{Tasks: []report.TaskRow{
-		{ProcessName: "設計", Name: "画面", PlannedMinutes: 480, ActualMinutes: 960, OverPlan: true},
+		{ProcessName: "設計", Name: "画面", PlannedMinutes: 480, ActualMinutes: 960},
 		{ProcessName: "製造", Name: "受注", PlannedMinutes: 4800},
 	}})
 	if len(got) != 2 || got[0].Title != "設計" || got[1].Title != "製造" {

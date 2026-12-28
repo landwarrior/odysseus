@@ -184,14 +184,16 @@ func monthOverlaps(startDate, endDate, ym string) bool {
 }
 
 // MonthlyPersonCosts は準委任の実績原価を、人×月で1回だけ計上し受注金額比で案件へ按分します。
-// 結果のキーは PersonProjectKey です。月間単価が取れない月は計上しません（未設定かどうかは呼び出し側で見ます）。
+// 結果のキーはどちらも PersonProjectKey です。
+// unset は、基準日の月までに、その人の月間単価がどのアサインからも取れず、計上できなかった月がある組です。
 // orders は案件 ID → 受注金額（nil は母数から外し、その案件への按分は 0）。
 // asOfDate は実績の計上上限日（YYYY-MM-DD）。
 // 稼働時間による精算（上限超過の追加や下限割れの控除）は考慮せず、月額をそのまま使います。
-func MonthlyPersonCosts(stakes []MonthlyStake, orders map[string]*int64, asOfDate string) map[string]int64 {
-	byPersonProject := map[string]int64{}
+func MonthlyPersonCosts(stakes []MonthlyStake, orders map[string]*int64, asOfDate string) (byPersonProject map[string]int64, unset map[string]bool) {
+	byPersonProject = map[string]int64{}
+	unset = map[string]bool{}
 	if len(stakes) == 0 {
-		return byPersonProject
+		return byPersonProject, unset
 	}
 	people := map[string]struct{}{}
 	var rangeStart, rangeEnd string
@@ -221,10 +223,12 @@ func MonthlyPersonCosts(stakes []MonthlyStake, orders map[string]*int64, asOfDat
 			var monthlyYen int64
 			var sawRate bool
 			weights := map[string]int64{}
+			projects := map[string]bool{}
 			for _, s := range stakes {
 				if s.PersonID != personID || !monthOverlaps(s.StartDate, s.EndDate, ym) {
 					continue
 				}
+				projects[s.ProjectID] = true
 				if s.HasRate {
 					sawRate = true
 					if s.MonthlyYen > monthlyYen {
@@ -236,6 +240,9 @@ func MonthlyPersonCosts(stakes []MonthlyStake, orders map[string]*int64, asOfDat
 				}
 			}
 			if !sawRate {
+				for projectID := range projects {
+					unset[PersonProjectKey(personID, projectID)] = true
+				}
 				continue
 			}
 			shares := AllocateByWeights(monthlyYen, weights)
@@ -244,7 +251,7 @@ func MonthlyPersonCosts(stakes []MonthlyStake, orders map[string]*int64, asOfDat
 			}
 		}
 	}
-	return byPersonProject
+	return byPersonProject, unset
 }
 
 // PersonProjectKey は MonthlyPersonCosts の map キーです。

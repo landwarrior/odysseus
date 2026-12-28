@@ -96,7 +96,7 @@ func TestBuildLeavesUnsetRateOutOfYen(t *testing.T) {
 	}
 }
 
-func TestBuildTaskActualAndOverPlan(t *testing.T) {
+func TestBuildTaskActual(t *testing.T) {
 	b := store.Bundle{
 		Project: store.Project{ID: "p", Status: "active"},
 		Lines:   []store.ProcessLine{{ID: "l", ProcessName: "製造", PlannedMinutes: 960}},
@@ -121,14 +121,11 @@ func TestBuildTaskActualAndOverPlan(t *testing.T) {
 	if len(got.Tasks) != 2 {
 		t.Fatalf("tasks = %d", len(got.Tasks))
 	}
-	if !got.Tasks[0].OverPlan || got.Tasks[0].ActualMinutes != 600 {
+	if got.Tasks[0].ActualMinutes != 600 {
 		t.Fatalf("task1: %+v", got.Tasks[0])
 	}
-	if got.Tasks[1].OverPlan || got.Tasks[1].ActualMinutes != 120 {
+	if got.Tasks[1].ActualMinutes != 120 {
 		t.Fatalf("task2: %+v", got.Tasks[1])
-	}
-	if got.Processes[0].OverPlan {
-		t.Fatalf("process over plan = true, actual=%d planned=%d", got.Processes[0].ActualMinutes, got.Processes[0].PlannedMinutes)
 	}
 }
 
@@ -320,5 +317,24 @@ func TestBuildNamesPeopleWithoutRate(t *testing.T) {
 	}
 	if got[0].ActualKnown || !got[1].ActualKnown {
 		t.Errorf("known = %v, %v", got[0].ActualKnown, got[1].ActualKnown)
+	}
+}
+
+// TestBuildMonthlyRateOnOneRole は、同じ月の2つの役割の片方だけに月額があるとき、
+// 原価に入っている人を未設定と警告しないことを確かめます。
+func TestBuildMonthlyRateOnOneRole(t *testing.T) {
+	order := int64(1000000)
+	assign := func(id, role string) store.Assignment {
+		return store.Assignment{ID: id, ProjectProcessID: "l", ProjectID: "p", PersonID: "h", PersonName: "山田", RoleID: role,
+			StartDate: "2026-04-01", EndDate: "2026-04-30", RateKind: store.RateKindMonthly}
+	}
+	got := Build(store.Bundle{
+		Project:     store.Project{ID: "p", OrderAmount: &order},
+		Lines:       []store.ProcessLine{{ID: "l", ProcessName: "設計"}},
+		Assignments: []store.Assignment{assign("a1", "pg"), assign("a2", "se")},
+		Rates:       []store.Rate{{PersonID: "h", RoleID: "pg", FromDate: "2026-01-01", MonthlyYen: store.Yen(400000)}},
+	}, time.Date(2026, 4, 30, 0, 0, 0, 0, time.UTC))
+	if got.ActualCostYen != 400000 || !got.ActualKnown || got.UnsetMonthlyPeople != nil {
+		t.Fatalf("cost=%d known=%v unset=%v", got.ActualCostYen, got.ActualKnown, got.UnsetMonthlyPeople)
 	}
 }
