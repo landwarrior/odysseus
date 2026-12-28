@@ -93,3 +93,32 @@ Go のドキュメントは `//` を宣言の直前に置く。仮引数は本�
 - セルは縦方向の中央揃え。見出しは左寄せ。金額・工数のセルは `td.num` で右寄せ。
 - 金額の入力は `yen-input`。表示時は3桁カンマ、フォーカス中は外す。受け取りは `calc.ParseYen`。
 - 人材編集の単価（`.rate-row`）は表にせず、工程行と同様に背景付きの1行にする。円 / 時（請負）と円 / 月（準委任）を分けて持つ。登録済みと追加欄で同じ並びにし、広い画面では役割・適用開始日・円 / 時・円 / 月・操作の5列を等幅、狭い画面では2列にする。
+
+## カード
+
+ホームの進行中案件と、予実画面の工程・タスク・人材は、1件1枚のカードにする。
+
+- 予実画面のカードは `ul.card-list` に並べ、1枚を `li.data-card` にする。1枚の幅の下限は 20rem、`.compact` を付けると 18rem。
+- 見出しは `.data-card-head`。コードや期間などの補足は `.data-card-sub`。
+- 超過したカードは `.over` で赤くし、`.data-card-flags` の中に `.flag` で「予算超過」「予定超過」の文字も添える。
+- 項目は `dl.card-figures`。1項目を `div` で包み、`dt` に項目名、`dd` に値を入れる。既定は幅に応じた列数で、`.cols-3` を付けると3列に固定する（工程とタスク）。
+- 数値は折り返さず、同じ行の値を下端でそろえる。工程名や役割名のような文字の項目は `.text` を付け、折り返して項目名のすぐ下に置く。行の横幅いっぱいを使う項目は `.wide`。
+- `.cols-3` の中で値に付ける「※」などの印は、値の直後の `span.value-mark` にする。
+- タスクは工程ごとに `section.task-group` でまとめる（`groupTasks`）。工程名の見出しは `h3.task-group-title`、その下に `ul.card-list.compact` を置き、タスク名は `h4` にする。
+- ホームの案件は `ul.project-cards`、`li.project-card`、`dl.project-card-figures` を使う。ホームのカードは赤くせず、超過は横棒（`.meters`）だけで示す。操作ボタン（`.actions`）はカードの下端にそろえる。
+
+## グラフ
+
+グラフの値と座標は `internal/web/charts.go`、SVG は `internal/web/templates/charts.html`（`bar_chart`、`line_chart`）、ツールチップは `internal/web/static/charts.js` に置く。
+
+- ホームの横棒（`.meters`）は例外で、SVG は `basic.html` に置く。値を文字で添えるので、ツールチップと `charts.js` は使わない。
+- CSP で `style` 属性が使えないので、幅と位置は SVG の属性で渡す。% は `{{pct .Pct}}`、px は `{{num .Y}}` のように書く。
+- 系列色は `--series-1`〜`--series-3` を使い、クラス `series-1`〜`series-3` で付ける。色はライトとダークそれぞれの背景 `--paper` で色覚の差を検証してある。変えるときは両方で確かめ直す。
+- 系列色を付けるのは棒・線・点と、凡例やツールチップの印だけにし、文字は文字の色のままにする。超過は `--danger`。
+- 工程別のグラフでは、予算を `series-1`、予定を `series-2`、実績を `series-3` にし、原価と工数で色をそろえる。単位の違う原価と工数は別のグラフに分け、`.chart-pair` に並べる。
+- 色だけに頼らず、凡例（`.chart-legend`）と、カードや表の数字で値を読めるようにする。推移のグラフは `.chart-table` に月ごとの値を持つ。
+- 実績原価の比較相手は受注金額にする。ホームの原価の横棒は `実績原価 ÷ 受注金額`、推移の横線は受注金額。受注金額が未設定なら、どちらも出さない（`docs/再設計.md` の第5節）。
+- ツールチップは SVG の `title` を使わず、`charts.js` で出す。対象の要素に `tabindex="0"`、`data-tip-value`、`data-tip-label`、`data-tip-series`、`aria-label` を付ける。JS は `textContent` で入れる。
+- 横棒は `.bar` に横幅いっぱいの `.hit` を置き、短い棒や 0 の棒でも反応させる。
+- 折れ線は `.line-chart .plot` の中に `.point` を置く。`data-x` は 0〜1000 の viewBox 上の横位置で、`.crosshair` の縦線をその位置に引く。`.point` の中には必ず `.dot` を置く（`charts.js` が位置の計算に使う）。
+- `bar_chart` か `line_chart` を置く画面では `/static/charts.js` を読み込む。
