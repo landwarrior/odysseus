@@ -177,6 +177,20 @@ func TestCopyIntoEmpty(t *testing.T) {
 	}
 }
 
+// TestCopyAcceptsRetiredVersions は、001_init にまとめる前から使っているファイルも写せることを確かめます。
+func TestCopyAcceptsRetiredVersions(t *testing.T) {
+	path := newSource(t)
+	source := openSQLite(t, path)
+	for version := range retiredVersions {
+		execAll(t, source, "INSERT INTO schema_migration (version, applied_at) VALUES ('"+version+"', 't')")
+	}
+	if err := source.SQL.Close(); err != nil {
+		t.Fatal(err)
+	}
+	dst, _ := newSQLite(t)
+	checkCopy(t, path, dst, false)
+}
+
 func TestCopyReplacesOnlyUntouchedSeed(t *testing.T) {
 	path := newSource(t)
 	dst, _ := newSQLite(t)

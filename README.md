@@ -84,7 +84,7 @@ docker logs odysseus
 | --- | --- |
 | 止める | `docker stop odysseus` |
 | もう一度起動する | `docker start odysseus` |
-| バックアップする | 止めてから `docker cp odysseus:/data ./odysseus-backup` |
+| バックアップする | 止めてから `docker cp odysseus:/data/. ./odysseus-backup` |
 | 新しい版にする | `docker pull ghcr.io/landwarrior/odysseus:latest`、`docker stop odysseus`、`docker rm odysseus` の順に実行し、最初の `docker run` をもう一度実行する |
 
 実行ファイルで使っていたデータを引き継ぐときは、`docker run` の前に「[データを移す](#データを移す)」を見てください。
@@ -158,7 +158,7 @@ docker start odysseus
 
    ```bash
    docker stop odysseus
-   docker cp odysseus:/data ./data
+   docker cp odysseus:/data/. ./data
    ```
 
 3. データを移します。

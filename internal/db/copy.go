@@ -32,6 +32,25 @@ var copyTables = []string{
 // seedTables は、初回起動が自動で中身を入れるテーブルです。
 var seedTables = map[string]bool{"person": true, "role": true, "process": true}
 
+// retiredVersions は、001_init にまとめて sql フォルダから消したマイグレーションです。
+// まとめる前から使っているデータベースには適用済みとして残るので、新しい版のものと区別します。
+// 003_person_is_manager は、002_project_manager に入れる前の開発中だけに使った名前です。
+var retiredVersions = map[string]bool{
+	"002_person_theme":                    true,
+	"003_project_task":                    true,
+	"004_holiday":                         true,
+	"005_process_color":                   true,
+	"006_process_color_extra":             true,
+	"007_time_entry_task":                 true,
+	"008_task_remarks":                    true,
+	"009_person_rate_monthly":             true,
+	"010_drop_assignment_planned_minutes": true,
+	"011_assignment_rate_kind":            true,
+	"012_person_rate_zero":                true,
+	"013_process_allocation":              true,
+	"003_person_is_manager":               true,
+}
+
 // ErrNotEmpty は、写し先にすでに利用中のデータがあるときのエラーです。
 var ErrNotEmpty = errors.New("移行先のデータベースには、すでにデータがあります")
 
@@ -165,7 +184,7 @@ func checkVersions(ctx context.Context, database *DB) error {
 		if err := rows.Scan(&version); err != nil {
 			return err
 		}
-		if _, err := fs.Stat(migrationFS, "sql/"+version+".sql"); err != nil {
+		if _, err := fs.Stat(migrationFS, "sql/"+version+".sql"); err != nil && !retiredVersions[version] {
 			return fmt.Errorf("移行元は、新しい版の Odysseus で作られています（%s）。同じ版以降の Odysseus で移行してください", version)
 		}
 		found = true
