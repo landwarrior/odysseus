@@ -1,0 +1,43 @@
+# 公開イメージと PostgreSQL で動かす構成。このファイルだけで動く（ソースは不要）。
+# パスワードは、同じフォルダの .env の POSTGRES_PASSWORD で渡す。
+# 名前を SQLite の構成と分け、down -v で SQLite のデータまで消えないようにする。
+name: odysseus-postgres
+
+services:
+  odysseus:
+    image: ghcr.io/landwarrior/odysseus:latest
+    restart: unless-stopped
+    ports:
+      # ほかの PC からも開ける。この PC だけにするときは "127.0.0.1:8080:8080" にする。
+      - "8080:8080"
+    environment:
+      ODYSSEUS_DB_DRIVER: postgres
+      ODYSSEUS_DB_DSN: host=db user=odysseus dbname=odysseus sslmode=disable
+      # DSN に書くと記号のエスケープが要るので、ドライバが読む環境変数で渡す。
+      PGPASSWORD: ${POSTGRES_PASSWORD:?.env に POSTGRES_PASSWORD を書いてください}
+    volumes:
+      # セッション鍵と、パスワード変更前の initial-admin.txt の置き場。
+      - data:/data
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: odysseus
+      POSTGRES_DB: odysseus
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?.env に POSTGRES_PASSWORD を書いてください}
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      # 初期化中の一時サーバはソケットでしか応答しないので、TCP で確かめる。
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "odysseus", "-d", "odysseus"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  data:
+  postgres:

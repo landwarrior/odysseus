@@ -2,8 +2,10 @@ local-mode-cache
 chef_guid
 localhost.json
 /data/
+/.env
 /odysseus.exe
 /odysseus
 /tmp/
 *.db
 build-errors.log
+.vagrant

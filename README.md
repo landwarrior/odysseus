@@ -6,7 +6,192 @@
 
 # Odysseus
 
-見積・予定の工数と実績の工数を突き合わせ、管理者や責任者が次の見積もりに生かすためのシステムです。金額（受注金額、予算、実績原価）は工数を補う目安として出します。実行ファイルを起動すると、その PC のブラウザから使えます。データベースの初期値は SQLite です。
+見積・予定の工数と実績の工数を突き合わせ、管理者や責任者が次の見積もりに生かすためのシステムです。金額（受注金額、予算、実績原価）は工数を補う目安として出します。画面はブラウザで開きます。
+
+## 起動する
+
+使い方に合わせて、どれか1つを選びます。どの方法でも、画面と機能は同じです。
+
+| 方法 | 向いている場面 | データベース |
+| --- | --- | --- |
+| [実行ファイル](#実行ファイルで使う) | まず試す。自分の PC だけで使う | SQLite |
+| [Docker（SQLite）](#docker-で使うsqlite) | Docker のあるサーバで手軽に動かす | SQLite |
+| [Docker（PostgreSQL）](#docker-で使うpostgresql) | Docker のあるサーバで、データベースを PostgreSQL にする | PostgreSQL |
+
+### 実行ファイルで使う
+
+インストールは不要です。
+
+1. [最新のリリース](https://github.com/landwarrior/odysseus/releases/latest)の「Assets」から、使っている PC に合うファイルをダウンロードします。
+
+   | PC | ファイル |
+   | --- | --- |
+   | Windows（ほとんどの PC） | `odysseus-windows-amd64.exe` |
+   | Windows（ARM 版） | `odysseus-windows-arm64.exe` |
+   | Mac（Apple シリコン） | `odysseus-darwin-arm64` |
+   | Mac（Intel） | `odysseus-darwin-amd64` |
+   | Linux（x86-64） | `odysseus-linux-amd64` |
+   | Linux（ARM64） | `odysseus-linux-arm64` |
+
+2. 専用のフォルダを作り、その中に置きます。データが同じ場所にできるためです。
+3. 実行します。Windows ではダブルクリックします。「Windows によって PC が保護されました」と出たら、「詳細情報」→「実行」を選びます。Mac と Linux では、置いたフォルダで次を実行します（ファイル名は読み替えてください）。
+
+   ```bash
+   chmod +x odysseus-linux-amd64
+   ./odysseus-linux-amd64
+   ```
+
+   Mac で「開いていません」などと出て止められたら、先に `xattr -d com.apple.quarantine odysseus-darwin-arm64` を実行します。
+
+4. ブラウザが自動で開きます。ユーザーコード `admin` と、起動した画面に出ている初期パスワードでログインし、すぐにパスワードを変更します。
+
+起動した画面は、使っている間は開いたままにします。止めるときは Ctrl+C です。ブラウザで開くアドレスは起動のたびに変わり、起動した画面に出ます。
+
+#### データの置き場所
+
+初回の起動で、実行ファイルと同じ場所に `data` フォルダができます。
+
+| ファイル | 内容 |
+| --- | --- |
+| `data/odysseus.db` | SQLite のデータベース。登録したデータはすべてここに入る |
+| `data/session.key` | ログイン状態を守る鍵 |
+| `data/initial-admin.txt` | 初期パスワード。変更すると消える |
+
+動いている間は `odysseus.db-wal` と `odysseus.db-shm` もできます。
+
+- **バックアップ** … Odysseus を止めてから、`data` フォルダごと写します
+- **新しい版にする** … Odysseus を止め、実行ファイルだけを置き換えます。`data` フォルダはそのまま残します
+
+### Docker で使う（SQLite）
+
+ソースコードは不要です。次の1行で、イメージの取得から起動まで行います。
+
+```bash
+docker run -d --name odysseus --restart unless-stopped -p 8080:8080 -v odysseus-sqlite:/data ghcr.io/landwarrior/odysseus:latest
+```
+
+ログに出る初期パスワードを確認します。
+
+```bash
+docker logs odysseus
+```
+
+ブラウザで `http://<Docker を動かしている PC の IP アドレス>:8080` を開きます（同じ PC なら <http://127.0.0.1:8080>）。ユーザーコード `admin` でログインし、すぐにパスワードを変更します。
+
+データは Docker のボリューム `odysseus-sqlite` に入り、コンテナを作り直しても残ります。
+
+| したいこと | コマンド |
+| --- | --- |
+| 止める | `docker stop odysseus` |
+| もう一度起動する | `docker start odysseus` |
+| バックアップする | 止めてから `docker cp odysseus:/data ./odysseus-backup` |
+| 新しい版にする | `docker pull ghcr.io/landwarrior/odysseus:latest`、`docker stop odysseus`、`docker rm odysseus` の順に実行し、最初の `docker run` をもう一度実行する |
+
+実行ファイルで使っていたデータを引き継ぐときは、`docker run` の前に「[データを移す](#データを移す)」を見てください。
+
+### Docker で使う（PostgreSQL）
+
+Odysseus と PostgreSQL の2つのコンテナを、Docker Compose でまとめて動かします。ソースコードは不要です。上の SQLite 版を動かしているときは、先に `docker stop odysseus` で止めます。
+
+1. フォルダを作り、[`compose.postgres.yaml`](https://github.com/landwarrior/odysseus/releases/latest/download/compose.postgres.yaml) をダウンロードして置きます。
+2. 同じフォルダに `.env` というファイルを作り、PostgreSQL のパスワードを決めて書きます。
+
+   ```text
+   POSTGRES_PASSWORD='長いパスワード'
+   ```
+
+3. そのフォルダで起動します。
+
+   ```bash
+   docker compose -f compose.postgres.yaml up -d
+   ```
+
+4. ログに出る初期パスワードを確認します。
+
+   ```bash
+   docker compose -f compose.postgres.yaml logs odysseus
+   ```
+
+開くアドレスとログインの方法は SQLite と同じです。
+
+PostgreSQL のパスワードは初回の起動で決まり、あとから `.env` を書き換えても変わりません。SQLite で使っていたデータは自動では引き継がれません。引き継ぐときは「[データを移す](#データを移す)」を見てください。
+
+| したいこと | コマンド |
+| --- | --- |
+| 止める | `docker compose -f compose.postgres.yaml down` |
+| もう一度起動する | `docker compose -f compose.postgres.yaml up -d` |
+| バックアップする | `docker compose -f compose.postgres.yaml exec db pg_dump -U odysseus -f /tmp/odysseus.sql odysseus` のあと `docker compose -f compose.postgres.yaml cp db:/tmp/odysseus.sql .` |
+| 新しい版にする | `docker compose -f compose.postgres.yaml pull` のあと `docker compose -f compose.postgres.yaml up -d` |
+
+`down` に `-v` を付けると、**データも消えます**。
+
+### Docker で開ける範囲とポート
+
+どちらの構成も、ファイアウォールで 8080 番を許可していれば、ほかの PC からも開けます。ポートの指定（SQLite は `docker run` の `-p`、PostgreSQL は `compose.postgres.yaml` の `ports`）で変えられます。
+
+- **Docker を動かしている PC だけに限る** … `127.0.0.1:8080:8080`
+- **8080 番が使用中** … `9000:8080` のように、左側の番号だけを変える
+
+通信は HTTP です。社内などで公開する前に「[エンタープライズ／本番での注意](#エンタープライズ本番での注意)」を確認してください。
+
+## データを移す
+
+ユーザー、パスワード、案件、実績など、登録したデータをすべて引き継ぎます。Windows の実行ファイルから Linux の Docker のように、OS が違っても移せます。
+
+どの手順も、**移行元の Odysseus を止めてから**始めます。移行元のデータは変わりません。移行先は、まだ使い始めていない状態にしておきます。
+
+### SQLite から Docker の SQLite へ
+
+移行元の `data` フォルダを、Docker を動かす PC へ写します。`data` フォルダのある場所で、「Docker で使う（SQLite）」の `docker run` の代わりに次を順に実行します。
+
+```bash
+docker create --name odysseus --restart unless-stopped -p 8080:8080 -v odysseus-sqlite:/data ghcr.io/landwarrior/odysseus:latest
+docker cp ./data/. odysseus:/data
+docker run --rm --user root --entrypoint chown -v odysseus-sqlite:/data ghcr.io/landwarrior/odysseus:latest -R odysseus:odysseus /data
+docker start odysseus
+```
+
+### SQLite から PostgreSQL へ
+
+1. 「Docker で使う（PostgreSQL）」の手順 2 まで進め、`compose.postgres.yaml` と `.env` を用意します。
+2. 移行元の `data` フォルダを、同じフォルダに写します。移行元が Docker の SQLite なら、次で取り出せます。
+
+   ```bash
+   docker stop odysseus
+   docker cp odysseus:/data ./data
+   ```
+
+3. データを移します。
+
+   ```bash
+   docker compose -f compose.postgres.yaml stop odysseus
+   docker compose -f compose.postgres.yaml run --rm --user root -v ./data:/from:ro,z odysseus migrate-data --from /from/odysseus.db
+   ```
+
+4. 「移行が終わりました」と出たら起動します。移行元と同じユーザーコードとパスワードでログインします。
+
+   ```bash
+   docker compose -f compose.postgres.yaml up -d
+   ```
+
+移行先ですでに使い始めているとき（`admin` のパスワードを変えたあと）は、上書きせずに止まります。途中で失敗したときも、移行先のデータは変わりません。
+
+### PostgreSQL から別の PC の PostgreSQL へ
+
+1. 移行元で、「Docker で使う（PostgreSQL）」の表の「バックアップする」を実行し、`odysseus.sql` を作ります。
+2. 移行先に `compose.postgres.yaml` と `.env` を用意し、同じフォルダに `odysseus.sql` を置きます。
+3. PostgreSQL だけを起動して読み込みます。Odysseus は、読み込みが終わってから起動します。
+
+   ```bash
+   docker compose -f compose.postgres.yaml up -d --wait db
+   docker compose -f compose.postgres.yaml cp odysseus.sql db:/tmp/odysseus.sql
+   docker compose -f compose.postgres.yaml exec db psql -U odysseus -d odysseus -v ON_ERROR_STOP=1 -1 -f /tmp/odysseus.sql
+   docker compose -f compose.postgres.yaml up -d
+   ```
+
+「already exists」と出て失敗したときは、移行先で Odysseus を一度起動しています。移行先のデータを消してよければ、`docker compose -f compose.postgres.yaml down -v` のあと、手順 3 をやり直します。
+
+## 利用者の役割
 
 利用者は次の役割を組み合わせます。
 
@@ -84,53 +269,19 @@
 
 工程の開始・終了はアサインの前提ではありません。先に人を置き、あとから工程の帯を付けても構いません。人材の単価は請負なら円／時、準委任なら円／月を登録します。予実の確認や実績入力は、アサインと実績が揃ったあとに行います。
 
-## 起動
-
-開発マシンで実行ファイルを作ります。
-
-```powershell
-go build -trimpath -ldflags "-s -w" -o odysseus.exe ./cmd/odysseus
-.\odysseus.exe
-```
-
-起動した画面は開いたままにします。止めるときは Ctrl+C です。ポートは起動のたびに空いている番号を使い、ブラウザはその URL を開きます。実際のアドレスは起動ログに出ます。データは実行ファイルと同じ場所の `data` フォルダにできます。
-
-CSS と HTML は実行ファイルに埋め込まれるため、画面を変えたらビルドし直してください。開発中の素早い確認は次の「開発用の起動」を使います。
-
-## 開発用の起動
-
-画面や処理を直しながら、ブラウザですぐ確認したいときです。初回だけ `air` を入れます。
-
-```powershell
-go install github.com/air-verse/air@latest
-```
-
-リポジトリの根で次を実行します。
-
-```powershell
-air
-```
-
-`.env.air` を読み、待受を `http://127.0.0.1:8080` に固定します。ブラウザでその URL を開いておきます。起動ログに「開発モード」と出れば設定が効いています。
-
-- **HTML / CSS / JS** … ファイルを保存したあと、ブラウザを再読み込みするだけで反映されます（`ODYSSEUS_DEV=1`）
-- **Go と翻訳（`locales/*.json`）** … 保存すると `air` がビルドし直し、サーバを再起動します（数秒）
-
-止めるときは Ctrl+C です。配布用の実行ファイルは、これまでどおり埋め込みのままです。
-
 ## 設定
 
-Docker で動かすときも、同じ環境変数を使います。
+どの方法で起動しても、同じ環境変数で変えられます。Docker では `docker run` の `-e`、または `compose.postgres.yaml` の `environment` で渡します。何も指定しなくても動きます。
 
-| 変数 | 既定 | 意味 |
-| --- | --- | --- |
-| `ODYSSEUS_HTTP_ADDR` | `127.0.0.1:0`（空いているポート） | 待受。固定したいときだけ指定する。コンテナでは `0.0.0.0:8080` など |
-| `ODYSSEUS_DB_DRIVER` | `sqlite` | `sqlite` または `postgres` |
-| `ODYSSEUS_DB_DSN` | `data/odysseus.db` | 接続文字列。PostgreSQL では必須 |
-| `ODYSSEUS_DATA_DIR` | 実行ファイル横の `data` | SQLite とセッション鍵の置き場 |
-| `ODYSSEUS_OPEN_BROWSER` | `1` | `0` でブラウザを開かない |
-| `ODYSSEUS_STANDARD_MINUTES` | `480` | 1人日の分数 |
-| `ODYSSEUS_DEV` | （オフ） | `1` で HTML/CSS を埋め込みではなくディスクから都度読む。開発用 |
+| 変数                        | 既定                              | 意味                                                               |
+| --------------------------- | --------------------------------- | ------------------------------------------------------------------ |
+| `ODYSSEUS_HTTP_ADDR`        | `127.0.0.1:0`（空いているポート） | 待受。固定したいときだけ指定する。コンテナでは `0.0.0.0:8080` など |
+| `ODYSSEUS_DB_DRIVER`        | `sqlite`                          | `sqlite` または `postgres`                                         |
+| `ODYSSEUS_DB_DSN`           | `data/odysseus.db`                | 接続文字列。PostgreSQL では必須                                    |
+| `ODYSSEUS_DATA_DIR`         | 実行ファイル横の `data`           | SQLite とセッション鍵の置き場                                      |
+| `ODYSSEUS_OPEN_BROWSER`     | `1`                               | `0` でブラウザを開かない                                           |
+| `ODYSSEUS_STANDARD_MINUTES` | `480`                             | 1人日の分数                                                        |
+| `ODYSSEUS_DEV`              | （オフ）                          | `1` で HTML/CSS を埋め込みではなくディスクから都度読む。開発用     |
 
 PostgreSQL は接続先を変えるだけで使えます。SQL は共通で、プレースホルダの違いだけを接続層で吸収しています。
 
@@ -212,10 +363,81 @@ $env:ODYSSEUS_OPEN_BROWSER = "0"
 
 利用者が多い環境では、プロキシ側でもログイン（`POST /login`）の回数制限を設けるなどして、アプリまで失敗が届きにくいようにしてください。締め出されたときは、15 分待つか、アプリを再起動すると解除されます。
 
-## テスト
+## 開発者向け
+
+ここから先は、ソースコードを変更する人向けです。リポジトリをクローンし、[`go.mod`](go.mod) に書かれた版の Go を入れておきます。コマンドはリポジトリの根で実行します。
+
+### air で起動する
+
+画面や処理を直しながら、ブラウザですぐ確認する方法です。初回だけ `air` を入れます。
+
+```powershell
+go install github.com/air-verse/air@latest
+```
+
+起動します。
+
+```powershell
+air
+```
+
+`.env.air` を読み、待受を <http://127.0.0.1:8080> に固定します。ブラウザは自分で開きます。起動ログに「開発モード」と出れば設定が効いています。
+
+- **HTML / CSS / JS** … 保存したあと、ブラウザを再読み込みするだけで反映される（`ODYSSEUS_DEV=1`）
+- **Go と翻訳（`locales/*.json`）** … 保存すると `air` がビルドし直し、サーバを再起動する（数秒）
+
+止めるときは Ctrl+C です。
+
+### 実行ファイルをビルドする
+
+```powershell
+go build -trimpath -ldflags "-s -w" -o odysseus.exe ./cmd/odysseus
+.\odysseus.exe
+```
+
+HTML、CSS、翻訳は実行ファイルに埋め込まれるので、変えたらビルドし直します。
+
+### テストする
 
 ```powershell
 go test ./...
 ```
 
-PostgreSQL でも同じマイグレーションを確認する場合は、空のデータベースを指す `ODYSSEUS_TEST_POSTGRES_DSN` を置いてからテストします。無ければその確認は飛ばします。
+PostgreSQL でもマイグレーションと SQLite からの移行を確認する場合は、空のデータベースを指す `ODYSSEUS_TEST_POSTGRES_DSN` を置いてからテストします。無ければその確認は飛ばします。
+
+### ソースから Docker で動かす
+
+手元のソースでイメージを作り、SQLite で動かします。ソースを変えたら、同じコマンドをもう一度実行します。
+
+```bash
+docker compose up -d --build
+docker compose logs odysseus
+```
+
+データはボリューム `odysseus_data` に入ります（公開イメージの SQLite 版とは別です）。`docker compose down` で止まり、`-v` を付けると**データも消えます**。
+
+### Vagrant で動かす
+
+PC に Docker を入れず、VirtualBox の VM の中で上の「ソースから Docker で動かす」を試す方法です。`Vagrantfile` が、Docker 入りの AlmaLinux 10 を作ります。
+
+```powershell
+vagrant up
+vagrant ssh
+```
+
+VM に入ったら、`/vagrant` に移ってから実行します。リポジトリがここに見えています。
+
+```bash
+cd /vagrant
+sudo docker compose up -d --build
+sudo docker compose logs odysseus
+```
+
+PC のブラウザで <http://192.168.33.10:8080> を開きます。VM は `vagrant halt` で止まり、`vagrant up` で Odysseus ごと起動します。`vagrant destroy` は、Odysseus のデータも含めて VM を消します。
+
+### リリースする
+
+`v1.2.3` の形のタグを push すると、GitHub Actions が次を公開します。
+
+- リリースページ … 各 OS の実行ファイルと `compose.postgres.yaml`
+- `ghcr.io/landwarrior/odysseus` … Docker イメージ（amd64 と arm64）。タグは `1.2.3`、`1.2`、`latest`
