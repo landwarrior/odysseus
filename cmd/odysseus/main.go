@@ -25,7 +25,14 @@ import (
 )
 
 // main は設定を読み、データベースを用意し、空いているポートで待受を始めます。
+// 引数があるときはサーバを起動せず、runCommand に任せます。
 func main() {
+	if len(os.Args) > 1 {
+		if err := runCommand(os.Args[1:]); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	cfg, err := config.Load(appDir())
 	if err != nil {
 		log.Fatal(err)
