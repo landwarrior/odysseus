@@ -1,0 +1,17 @@
+# 開発者向け。手元のソースからイメージを作り、SQLite で動かす。
+# 公開イメージを使うだけなら、このファイルは要らない（README の「Docker で使う」）。
+name: odysseus
+
+services:
+  odysseus:
+    build: .
+    image: odysseus
+    restart: unless-stopped
+    ports:
+      # VM の外（Windows）やほかの PC からも開ける。この PC だけにするときは "127.0.0.1:8080:8080" にする。
+      - "8080:8080"
+    volumes:
+      - data:/data
+
+volumes:
+  data:

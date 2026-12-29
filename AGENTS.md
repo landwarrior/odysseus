@@ -46,7 +46,8 @@
 Go の単一実行ファイル。画面はサーバが返す HTML。PHP と Chef は捨て済み。詳細な合意は `docs/再設計.md`。利用者向けの起動手順は `README.md`。
 
 - `cmd/odysseus` … 起動。待受の既定は `127.0.0.1:0`（空いているポート）。URL は起動ログに出す。
-- `internal/db` … 接続、`?` を PostgreSQL の `$1` に直す処理、マイグレーション。業務 SQL は書かない。
+- `Dockerfile` … リリースのタグで `ghcr.io/landwarrior/odysseus` に公開するイメージ。`compose.yaml` は開発者がソースから作って SQLite で動かす用、`compose.postgres.yaml` は利用者が単体でダウンロードして公開イメージと PostgreSQL で動かす用。`go.mod` の Go の版を変えたら `Dockerfile` の `golang` のタグも合わせる。
+- `internal/db` … 接続、`?` を PostgreSQL の `$1` に直す処理、マイグレーション、SQLite から PostgreSQL への移行（`odysseus migrate-data`、`copy.go`）。業務 SQL は書かない。テーブルを足したら `copyTables` にも足す。
 - `internal/store` … テーブルの読み書き。`ctx` は中断用で、各関数では繰り返さない。
 - `internal/calc` と `internal/report` … 金額と工数。分と円。データベースを知らない。
 - `internal/web` … 画面。ハンドラの `w` は応答、`r` はリクエスト。

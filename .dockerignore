@@ -1,0 +1,19 @@
+# データ（パスワードや署名鍵を含む）と、ビルドに要らないものをイメージ作成に渡さない。
+.git
+.github
+.claude
+.cursor
+.vagrant
+Vagrantfile
+.env*
+.air.toml
+data
+tmp
+docs
+*.db
+*.exe
+*.md
+odysseus
+Dockerfile
+.dockerignore
+compose*.yaml
