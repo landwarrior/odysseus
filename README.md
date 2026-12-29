@@ -84,8 +84,8 @@ docker logs odysseus
 | --- | --- |
 | 止める | `docker stop odysseus` |
 | もう一度起動する | `docker start odysseus` |
-| バックアップする | 止めてから `docker cp odysseus:/data ./odysseus-backup` |
-| 新しい版にする | `docker pull ghcr.io/landwarrior/odysseus:latest`、`docker stop odysseus`、`docker rm odysseus` の順に実行し、最初の `docker run` をもう一度実行する |
+| バックアップする | 止めてから `docker cp odysseus:/data/. ./odysseus-backup` |
+| 新しい版にする | 「[Docker のイメージを新しい版にする](#docker-のイメージを新しい版にする)」を見る |
 
 実行ファイルで使っていたデータを引き継ぐときは、`docker run` の前に「[データを移す](#データを移す)」を見てください。
 
@@ -121,9 +121,35 @@ PostgreSQL のパスワードは初回の起動で決まり、あとから `.env
 | 止める | `docker compose -f compose.postgres.yaml down` |
 | もう一度起動する | `docker compose -f compose.postgres.yaml up -d` |
 | バックアップする | `docker compose -f compose.postgres.yaml exec db pg_dump -U odysseus -f /tmp/odysseus.sql odysseus` のあと `docker compose -f compose.postgres.yaml cp db:/tmp/odysseus.sql .` |
-| 新しい版にする | `docker compose -f compose.postgres.yaml pull` のあと `docker compose -f compose.postgres.yaml up -d` |
+| 新しい版にする | 「[Docker のイメージを新しい版にする](#docker-のイメージを新しい版にする)」を見る |
 
 `down` に `-v` を付けると、**データも消えます**。
+
+### Docker のイメージを新しい版にする
+
+新しい版が出ても、取得済みのイメージは自動では変わりません。先に、上の表の「バックアップする」を済ませておきます。登録したデータは、更新しても残ります。
+
+SQLite 版は、イメージを取得し、コンテナを作り直します。
+
+```bash
+docker pull ghcr.io/landwarrior/odysseus:latest
+docker stop odysseus
+docker rm odysseus
+docker run -d --name odysseus --restart unless-stopped -p 8080:8080 -v odysseus-sqlite:/data ghcr.io/landwarrior/odysseus:latest
+```
+
+PostgreSQL 版は、`compose.postgres.yaml` のあるフォルダで次を実行します。
+
+```bash
+docker compose -f compose.postgres.yaml pull
+docker compose -f compose.postgres.yaml up -d
+```
+
+取得したイメージの版は、次で確かめられます。[リリース](https://github.com/landwarrior/odysseus/releases/latest)の番号と同じなら最新です。
+
+```bash
+docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' ghcr.io/landwarrior/odysseus:latest
+```
 
 ### Docker で開ける範囲とポート
 
@@ -138,17 +164,25 @@ PostgreSQL のパスワードは初回の起動で決まり、あとから `.env
 
 ユーザー、パスワード、案件、実績など、登録したデータをすべて引き継ぎます。Windows の実行ファイルから Linux の Docker のように、OS が違っても移せます。
 
-どの手順も、**移行元の Odysseus を止めてから**始めます。移行元のデータは変わりません。移行先は、まだ使い始めていない状態にしておきます。
+どの手順も、**移行元の Odysseus を止めてから**始めます。移行元のデータは変わりません。移行先は、まだ使い始めていない状態にしておきます。移行先の Odysseus は、移行元と同じか、より新しい版にします。各手順の最初で、最新のイメージを取得します。
 
 ### SQLite から Docker の SQLite へ
 
 移行元の `data` フォルダを、Docker を動かす PC へ写します。`data` フォルダのある場所で、「Docker で使う（SQLite）」の `docker run` の代わりに次を順に実行します。
 
 ```bash
+docker pull ghcr.io/landwarrior/odysseus:latest
 docker create --name odysseus --restart unless-stopped -p 8080:8080 -v odysseus-sqlite:/data ghcr.io/landwarrior/odysseus:latest
 docker cp ./data/. odysseus:/data
 docker run --rm --user root --entrypoint chown -v odysseus-sqlite:/data ghcr.io/landwarrior/odysseus:latest -R odysseus:odysseus /data
 docker start odysseus
+```
+
+「The container name "/odysseus" is already in use」と出たら、移行先で Odysseus をすでに作っています。移行先のデータを**消してよければ**、次を実行してから、最初からやり直します。
+
+```bash
+docker rm -f odysseus
+docker volume rm odysseus-sqlite
 ```
 
 ### SQLite から PostgreSQL へ
@@ -158,12 +192,13 @@ docker start odysseus
 
    ```bash
    docker stop odysseus
-   docker cp odysseus:/data ./data
+   docker cp odysseus:/data/. ./data
    ```
 
 3. データを移します。
 
    ```bash
+   docker compose -f compose.postgres.yaml pull
    docker compose -f compose.postgres.yaml stop odysseus
    docker compose -f compose.postgres.yaml run --rm --user root -v ./data:/from:ro,z odysseus migrate-data --from /from/odysseus.db
    ```
@@ -174,7 +209,7 @@ docker start odysseus
    docker compose -f compose.postgres.yaml up -d
    ```
 
-移行先で `admin` のパスワードを変えたか、ログアウトしたことがあるときは、使い始めているとみなし、上書きせずに止まります。途中で失敗したときも、移行先のデータは変わりません。
+移行先で `admin` のパスワードを変えたか、ログアウトしたことがあるときは、使い始めているとみなし、上書きせずに止まります。移行先のデータを**消してよければ**、`docker compose -f compose.postgres.yaml down -v` のあと、手順 3 をやり直します。途中で失敗したときは、移行先のデータは変わりません。
 
 ### PostgreSQL から別の PC の PostgreSQL へ
 
@@ -183,6 +218,7 @@ docker start odysseus
 3. PostgreSQL だけを起動して読み込みます。Odysseus は、読み込みが終わってから起動します。
 
    ```bash
+   docker compose -f compose.postgres.yaml pull
    docker compose -f compose.postgres.yaml up -d --wait db
    docker compose -f compose.postgres.yaml cp odysseus.sql db:/tmp/odysseus.sql
    docker compose -f compose.postgres.yaml exec db psql -U odysseus -d odysseus -v ON_ERROR_STOP=1 -1 -f /tmp/odysseus.sql
@@ -264,7 +300,7 @@ docker start odysseus
 
 1. **プロジェクト編集** … 工程とタスクを登録し、見積工数（人日）を入れる
 2. **人材アサイン** … 人材を選び、担当する工程・役割・期間を入れる（複数工程を一度に可。予定工数はここでは考えない）。ここでの期間が、スケジュールの工程キャパとフッタの全体キャパ（旬に重なるユニーク人数 × 営業日）の根拠になる。単価 0 円（OJT）のアサインはキャパと実績表示に含めない
-3. **スケジュール** … 一覧で工程の旬に工数を入れて全案件の計画を立て、セル左上の工程キャパ（その工程のアサイン人数）とフッタの全体キャパと照合する。案件スケジュールでは、その工程割当をタスクへ割り振る。80% 以上で黄、以上で赤。「実績」ボタンでメンバ入力の実績工数と割当を突き合わせて表示できる（単価 0 円の実績は除く。登録は実績画面）
+3. **スケジュール** … 一覧で工程の旬に工数を入れて全案件の計画を立て、セル左上の工程キャパ（その工程のアサイン人数）とフッタの全体キャパと照合する。案件スケジュールでは、その工程割当をタスクへ割り振る。キャパの 80% 以上で黄、キャパ以上で赤。「実績」ボタンでメンバ入力の実績工数と割当を突き合わせて表示できる（単価 0 円の実績は除く。登録は実績画面）
 4. **工程の開始・終了（任意）** … プロジェクト編集で工程の期間を入れると、スケジュール表に帯（背景色）が付く。見積や自社アサインが無く、他社担当の工程を期間だけ把握したいときにも使う
 
 工程の開始・終了はアサインの前提ではありません。先に人を置き、あとから工程の帯を付けても構いません。人材の単価は請負なら円／時、準委任なら円／月を登録します。予実の確認や実績入力は、アサインと実績が揃ったあとに行います。
@@ -275,10 +311,10 @@ docker start odysseus
 
 | 変数                        | 既定                              | 意味                                                               |
 | --------------------------- | --------------------------------- | ------------------------------------------------------------------ |
-| `ODYSSEUS_HTTP_ADDR`        | `127.0.0.1:0`（空いているポート） | 待受。固定したいときだけ指定する。コンテナでは `0.0.0.0:8080` など |
+| `ODYSSEUS_HTTP_ADDR`        | `127.0.0.1:0`（空いているポート） | 待受。固定したいときだけ指定する。Docker では `0.0.0.0:8080` |
 | `ODYSSEUS_DB_DRIVER`        | `sqlite`                          | `sqlite` または `postgres`                                         |
 | `ODYSSEUS_DB_DSN`           | `data/odysseus.db`                | 接続文字列。PostgreSQL では必須                                    |
-| `ODYSSEUS_DATA_DIR`         | 実行ファイル横の `data`           | SQLite とセッション鍵の置き場                                      |
+| `ODYSSEUS_DATA_DIR`         | 実行ファイル横の `data`           | SQLite とセッション鍵の置き場。Docker では `/data`                 |
 | `ODYSSEUS_OPEN_BROWSER`     | `1`                               | `0` でブラウザを開かない                                           |
 | `ODYSSEUS_STANDARD_MINUTES` | `480`                             | 1人日の分数                                                        |
 | `ODYSSEUS_DEV`              | （オフ）                          | `1` で HTML/CSS を埋め込みではなくディスクから都度読む。開発用     |
@@ -328,7 +364,7 @@ ls /var/lib/odysseus
 
 ### Cookie の Secure 属性
 
-セッション（`odysseus_session`）と通知（`odysseus_flash`）の Cookie は `HttpOnly` と `SameSite=Lax` を付けますが、既定が HTTP のため `Secure` は付けていません（Code scanning の cookie-secure-not-set 指摘の対象）。HTTPS で公開するときは、TLS を終端するリバースプロキシの手前に置き、プロキシ側で `Secure` を付与する例があります。
+セッション（`odysseus_session`）と通知（`odysseus_flash`）の Cookie は `HttpOnly` と `SameSite=Lax` を付けますが、既定が HTTP のため `Secure` は付けていません（Code scanning の cookie-secure-not-set 指摘の対象）。HTTPS で公開するときは、TLS を終端するリバースプロキシの後ろに置き、プロキシ側で `Secure` を付与する例があります。
 
 例（nginx で TLS 終端し、下流の Set-Cookie に Secure を足す）:
 
