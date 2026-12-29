@@ -183,14 +183,22 @@ func TestCopyReplacesOnlyUntouchedSeed(t *testing.T) {
 	execAll(t, dst, seedSQL)
 	checkCopy(t, path, dst, true)
 
-	used, _ := newSQLite(t)
-	execAll(t, used, seedSQL+"UPDATE person SET must_change_password = 0;\n")
-	before := dump(t, used)
-	if _, err := CopyFromSQLite(context.Background(), path, used); !errors.Is(err, ErrNotEmpty) {
-		t.Fatalf("利用中の移行先: %v", err)
-	}
-	if dump(t, used) != before {
-		t.Fatal("止めたのに移行先が変わりました")
+	for name, change := range map[string]string{
+		"パスワードを変えた": "UPDATE person SET must_change_password = 0, session_version = 1;\n",
+		// 自分に仮パスワードを設定し直すと、must_change_password は 1 に戻ります。
+		"仮パスワードを設定し直した": "UPDATE person SET must_change_password = 1, session_version = 2;\nUPDATE role SET name = '編集した役割';\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			used, _ := newSQLite(t)
+			execAll(t, used, seedSQL+change)
+			before := dump(t, used)
+			if _, err := CopyFromSQLite(context.Background(), path, used); !errors.Is(err, ErrNotEmpty) {
+				t.Fatalf("利用中の移行先: %v", err)
+			}
+			if dump(t, used) != before {
+				t.Fatal("止めたのに移行先が変わりました")
+			}
+		})
 	}
 }
 

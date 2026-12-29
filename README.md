@@ -174,7 +174,7 @@ docker start odysseus
    docker compose -f compose.postgres.yaml up -d
    ```
 
-移行先ですでに使い始めているとき（`admin` のパスワードを変えたあと）は、上書きせずに止まります。途中で失敗したときも、移行先のデータは変わりません。
+移行先で `admin` のパスワードを変えたか、ログアウトしたことがあるときは、使い始めているとみなし、上書きせずに止まります。途中で失敗したときも、移行先のデータは変わりません。
 
 ### PostgreSQL から別の PC の PostgreSQL へ
 

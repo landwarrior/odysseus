@@ -183,8 +183,11 @@ func checkVersions(ctx context.Context, database *DB) error {
 // 初回起動しただけなら、自動で作られた管理者・役割・工程を消して true を返します。
 // それ以外は ErrNotEmpty です。
 //
-// 初回起動しただけかどうかは、人材が仮パスワードのままの admin 1人だけであることで見分けます。
+// 初回起動しただけかどうかは、人材が、一度もパスワードを変えていない admin 1人だけであることで見分けます。
 // パスワードを変えるまでほかの画面は使えないので、利用者が登録したデータはまだありません。
+// 仮パスワードは管理者があとから設定し直せるので、must_change_password だけでは見分けられません。
+// session_version はパスワードを変えるたびに増えて戻らないので、0 であることも確かめます。
+// ログアウトでも増えるため、パスワードを変えずにログアウトしたときも、安全側に倒して止めます。
 func clearSeed(ctx context.Context, tx *Tx) (bool, error) {
 	seeded := false
 	for _, table := range copyTables {
@@ -201,7 +204,7 @@ func clearSeed(ctx context.Context, tx *Tx) (bool, error) {
 		return false, nil
 	}
 	var people, fresh int64
-	if err := tx.QueryRow(ctx, `SELECT COUNT(*), COALESCE(SUM(CASE WHEN code = 'admin' AND must_change_password = 1 THEN 1 ELSE 0 END), 0) FROM person`).Scan(&people, &fresh); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT COUNT(*), COALESCE(SUM(CASE WHEN code = 'admin' AND must_change_password = 1 AND session_version = 0 THEN 1 ELSE 0 END), 0) FROM person`).Scan(&people, &fresh); err != nil {
 		return false, err
 	}
 	if people != 1 || fresh != 1 {
