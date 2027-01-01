@@ -74,7 +74,8 @@ func (s *Server) handleRoleCreate(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	role.SortOrder = maxOrder + 10
-	if _, err := s.store.InsertRole(r.Context(), role); err != nil {
+	created, err := s.store.InsertRole(r.Context(), role)
+	if err != nil {
 		if errors.Is(err, store.ErrConflict) {
 			s.redirectWarn(w, r, "/roles", s.T(r, "roles.name_conflict"))
 			return
@@ -82,6 +83,7 @@ func (s *Server) handleRoleCreate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.auditEvent(r, "ok", "role_create", created.ID, created.Name, "")
 	s.redirect(w, r, "/roles", s.T(r, "flash.saved"))
 }
 
@@ -115,11 +117,13 @@ func (s *Server) handleRoleUpdate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.auditEvent(r, "ok", "role_update", role.ID, role.Name, "")
 	s.redirect(w, r, "/roles", s.T(r, "flash.saved"))
 }
 
 // handleRoleDelete はパスの役割を、参照が無ければ削除します。
 func (s *Server) handleRoleDelete(w http.ResponseWriter, r *http.Request) {
+	role, findErr := s.findRole(r, r.PathValue("id"))
 	if err := s.store.DeleteRole(r.Context(), r.PathValue("id")); err != nil {
 		if errors.Is(err, store.ErrInUse) {
 			s.redirectWarn(w, r, "/roles", s.T(r, "roles.in_use"))
@@ -132,6 +136,11 @@ func (s *Server) handleRoleDelete(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	name := ""
+	if findErr == nil {
+		name = role.Name
+	}
+	s.auditEvent(r, "ok", "role_delete", r.PathValue("id"), name, "")
 	s.redirect(w, r, "/roles", s.T(r, "flash.deleted"))
 }
 
@@ -151,6 +160,7 @@ func (s *Server) handleRoleMove(w http.ResponseWriter, r *http.Request) {
 		s.redirect(w, r, "/roles", "")
 		return
 	}
+	s.auditEvent(r, "ok", "role_move", r.PathValue("id"), "", direction)
 	s.redirect(w, r, "/roles", s.T(r, "flash.reordered"))
 }
 
@@ -219,7 +229,8 @@ func (s *Server) handleProcessCreate(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	process.SortOrder = maxOrder + 10
-	if _, err := s.store.InsertProcess(r.Context(), process); err != nil {
+	created, err := s.store.InsertProcess(r.Context(), process)
+	if err != nil {
 		if errors.Is(err, store.ErrConflict) {
 			s.redirectWarn(w, r, "/processes", s.T(r, "processes.name_conflict"))
 			return
@@ -227,6 +238,7 @@ func (s *Server) handleProcessCreate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.auditEvent(r, "ok", "process_create", created.ID, created.Name, "")
 	s.redirect(w, r, "/processes", s.T(r, "flash.saved"))
 }
 
@@ -260,6 +272,7 @@ func (s *Server) handleProcessUpdate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.auditEvent(r, "ok", "process_update", process.ID, process.Name, "")
 	s.redirect(w, r, "/processes", s.T(r, "flash.saved"))
 }
 
@@ -279,11 +292,13 @@ func (s *Server) handleProcessMove(w http.ResponseWriter, r *http.Request) {
 		s.redirect(w, r, "/processes", "")
 		return
 	}
+	s.auditEvent(r, "ok", "process_move", r.PathValue("id"), "", direction)
 	s.redirect(w, r, "/processes", s.T(r, "flash.reordered"))
 }
 
 // handleProcessDelete はパスの工程を、案件で使われていなければ削除します。
 func (s *Server) handleProcessDelete(w http.ResponseWriter, r *http.Request) {
+	process, findErr := s.findProcess(r, r.PathValue("id"))
 	if err := s.store.DeleteProcess(r.Context(), r.PathValue("id")); err != nil {
 		if errors.Is(err, store.ErrInUse) {
 			s.redirectWarn(w, r, "/processes", s.T(r, "processes.in_use"))
@@ -296,6 +311,11 @@ func (s *Server) handleProcessDelete(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	name := ""
+	if findErr == nil {
+		name = process.Name
+	}
+	s.auditEvent(r, "ok", "process_delete", r.PathValue("id"), name, "")
 	s.redirect(w, r, "/processes", s.T(r, "flash.deleted"))
 }
 

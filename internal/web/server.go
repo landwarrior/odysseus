@@ -25,7 +25,9 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
+	"odysseus/internal/audit"
 	"odysseus/internal/calc"
 	"odysseus/internal/config"
 	"odysseus/internal/i18n"
@@ -49,6 +51,54 @@ type Server struct {
 	webDir    string
 	logins    *loginLimiter
 	dummyHash []byte
+	audit     *audit.Logger
+}
+
+// SetAudit は s の監査ログを logger にします。logger が nil なら書きません。
+func (s *Server) SetAudit(logger *audit.Logger) {
+	s.audit = logger
+}
+
+// auditEvent はログイン中の操作を監査ログへ書きます。logger が無ければ何もしません。
+// targetID は対象の ID、target はコードや名前です。
+func (s *Server) auditEvent(r *http.Request, result, action, targetID, target, detail string) {
+	e := audit.Event{Result: result, Action: action, TargetID: targetID, Target: target, Detail: detail, Addr: remoteAddr(r)}
+	if me := personFrom(r); me != nil {
+		e.ActorID = me.ID
+		e.Actor = me.Code
+	}
+	s.audit.Write(e)
+}
+
+// auditLogin はログインの試行を監査ログへ書きます。code は記録用で、存在しない値は呼び出し側で伏せます。
+func (s *Server) auditLogin(r *http.Request, result, code, actorID, detail string) {
+	s.audit.Write(audit.Event{
+		Result: result, Action: "login", ActorID: actorID, Actor: code, Detail: detail, Addr: remoteAddr(r),
+	})
+}
+
+const (
+	auditLoginCodeMax = 64
+	unknownLoginActor = "-"
+)
+
+// loginAuditActor はログイン試行の記録用に、存在するユーザーコードだけを返します。
+// 無いコードや長すぎる入力は伏せ、パスワードの打ち間違いが残らないようにします。
+func (s *Server) loginAuditActor(r *http.Request, code string) (actor, actorID string) {
+	code = clipRunes(code, auditLoginCodeMax)
+	auth, err := s.store.GetPersonByCode(r.Context(), code)
+	if err != nil {
+		return unknownLoginActor, ""
+	}
+	return auth.Code, auth.ID
+}
+
+// clipRunes は s を n 文字までに切ります。
+func clipRunes(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n])
 }
 
 // base はどの画面にも共通の見出し、CSRF トークン、通知、ログイン利用者です。
@@ -264,6 +314,9 @@ func (s *Server) requireLogin(next http.HandlerFunc) http.HandlerFunc {
 		}
 		loc := s.resolveLocale(r, me)
 		if r.Method == http.MethodPost && !csrfOK(r.FormValue("csrf"), sess.CSRF) {
+			s.audit.Write(audit.Event{
+				Result: "deny", Action: "csrf", ActorID: me.ID, Actor: me.Code, Target: r.URL.Path, Addr: remoteAddr(r),
+			})
 			http.Error(w, loc.T("error.csrf"), http.StatusBadRequest)
 			return
 		}
@@ -328,6 +381,7 @@ func (w *sessionRefresher) refresh() {
 func (s *Server) requireAdmin(next http.HandlerFunc) http.HandlerFunc {
 	return s.requireLogin(func(w http.ResponseWriter, r *http.Request) {
 		if !personFrom(r).IsAdmin {
+			s.auditEvent(r, "deny", "admin", "", r.URL.Path, "")
 			http.Error(w, s.T(r, "error.admin_only"), http.StatusForbidden)
 			return
 		}
@@ -340,6 +394,7 @@ func (s *Server) requireProjectCreator(next http.HandlerFunc) http.HandlerFunc {
 	return s.requireLogin(func(w http.ResponseWriter, r *http.Request) {
 		me := personFrom(r)
 		if me == nil || (!me.IsAdmin && !me.IsManager) {
+			s.auditEvent(r, "deny", "project_create", "", r.URL.Path, "")
 			http.Error(w, s.T(r, "error.project_create_forbidden"), http.StatusForbidden)
 			return
 		}
@@ -356,6 +411,7 @@ func (s *Server) requireProjectEditor(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		if !ok {
+			s.auditEvent(r, "deny", "project_edit", r.PathValue("id"), "", "")
 			http.Error(w, s.T(r, "error.project_edit_forbidden"), http.StatusForbidden)
 			return
 		}

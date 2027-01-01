@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 
+	"odysseus/internal/audit"
 	"odysseus/internal/i18n"
 	"odysseus/internal/store"
 )
@@ -62,6 +63,9 @@ func (s *Server) handleLanguage(w http.ResponseWriter, r *http.Request) {
 	}
 	if me, sess, ok := s.current(r); ok {
 		if !csrfOK(r.FormValue("csrf"), sess.CSRF) {
+			s.audit.Write(audit.Event{
+				Result: "deny", Action: "csrf", ActorID: me.ID, Actor: me.Code, Target: r.URL.Path, Addr: remoteAddr(r),
+			})
 			http.Error(w, loc.T("error.csrf"), http.StatusBadRequest)
 			return
 		}

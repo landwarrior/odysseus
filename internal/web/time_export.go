@@ -27,6 +27,7 @@ func (s *Server) handleTimeExport(w http.ResponseWriter, r *http.Request) {
 		personID = me.ID
 	}
 	if !canExportActual(me, personID) {
+		s.auditEvent(r, "deny", "time_export", personID, "", "")
 		http.Error(w, s.T(r, "export.forbidden"), http.StatusForbidden)
 		return
 	}
@@ -91,6 +92,7 @@ func (s *Server) handleTimeExport(w http.ResponseWriter, r *http.Request) {
 			asciiFilename(person.Code, yearMonth), url.PathEscape(filename)))
 	w.Header().Set("Content-Length", strconv.Itoa(buf.Len()))
 	_, _ = w.Write(buf.Bytes())
+	s.auditEvent(r, "ok", "time_export", person.ID, person.Code, yearMonth)
 }
 
 // canExportActual は実績 Excel を権限上出せるとき真です（管理者、または本人分）。

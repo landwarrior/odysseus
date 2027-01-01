@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"odysseus/internal/audit"
 	"odysseus/internal/config"
 	"odysseus/internal/db"
 	"odysseus/internal/store"
@@ -40,6 +41,11 @@ func main() {
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		log.Fatal(err)
 	}
+	auditLog, err := audit.Open(appDir(), cfg.AuditLog)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer auditLog.Close()
 	database, err := db.Open(cfg.Driver, cfg.DSN)
 	if err != nil {
 		log.Fatal(err)
@@ -75,6 +81,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	srv.SetAudit(auditLog)
 	ln, err := net.Listen("tcp", cfg.HTTPAddr)
 	if err != nil {
 		log.Fatalf("待受を開始できません (%s): %v", cfg.HTTPAddr, err)
@@ -88,6 +95,9 @@ func main() {
 	log.Printf("  開く URL: %s", cfg.BrowserURL())
 	log.Printf("  データ: %s", cfg.DataDir)
 	log.Printf("  データベース: %s", cfg.Driver)
+	if cfg.AuditLog != "" {
+		log.Printf("  監査ログ: %s", auditLog.Dest())
+	}
 	if cfg.Dev {
 		log.Printf("  開発モード: HTML/CSS を %s から都度読みます", cfg.WebDir)
 	}

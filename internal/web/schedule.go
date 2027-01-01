@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -775,6 +776,7 @@ func (s *Server) handleAllocationSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !ok {
+			s.auditEvent(r, "deny", "allocation_save", task.ID, s.projectCodeOrID(r, task.ProjectID), "")
 			http.Error(w, s.T(r, "error.project_edit_forbidden"), http.StatusForbidden)
 			return
 		}
@@ -782,6 +784,7 @@ func (s *Server) handleAllocationSave(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
+		s.auditEvent(r, "ok", "allocation_save", task.ID, s.projectCodeOrID(r, task.ProjectID), fmt.Sprintf("%s/%d %d", ym, decade, minutes))
 		totals, err := s.store.AllocationTotalsByTask(r.Context(), []string{task.ID})
 		if err != nil {
 			s.fail(w, r, err)
@@ -820,6 +823,7 @@ func (s *Server) handleAllocationSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !ok {
+		s.auditEvent(r, "deny", "allocation_save", line.ID, s.projectCodeOrID(r, line.ProjectID), "")
 		http.Error(w, s.T(r, "error.project_edit_forbidden"), http.StatusForbidden)
 		return
 	}
@@ -827,6 +831,7 @@ func (s *Server) handleAllocationSave(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.auditEvent(r, "ok", "allocation_save", line.ID, s.projectCodeOrID(r, line.ProjectID), fmt.Sprintf("%s/%d %d", ym, decade, minutes))
 	est, err := s.processEstimateMinutes(r.Context(), line)
 	if err != nil {
 		s.fail(w, r, err)
