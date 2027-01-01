@@ -16,6 +16,7 @@ import (
 // OpenBrowser が真なら起動時にブラウザを開きます。
 // StandardMinutes は 1 人日の分数、SessionKey はログインクッキーの署名鍵です。
 // Dev が真なら HTML/CSS を埋め込みではなく WebDir のファイルから都度読みます。
+// AuditLog は監査ログの出力先です。空なら出しません。stderr かファイルパスです。
 type Config struct {
 	HTTPAddr        string
 	Driver          string
@@ -26,6 +27,7 @@ type Config struct {
 	Dev             bool
 	StandardMinutes int64
 	SessionKey      []byte
+	AuditLog        string
 }
 
 // Load は baseDir（実行ファイルのあるフォルダ）を基準に環境変数を読みます。
@@ -60,6 +62,7 @@ func Load(baseDir string) (Config, error) {
 		OpenBrowser:     env("ODYSSEUS_OPEN_BROWSER", "1") != "0",
 		Dev:             env("ODYSSEUS_DEV", "") == "1",
 		StandardMinutes: stdMin,
+		AuditLog:        env("ODYSSEUS_AUDIT_LOG", ""),
 	}, nil
 }
 

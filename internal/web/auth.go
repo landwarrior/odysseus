@@ -47,6 +47,8 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 	b.Theme, b.Path = defaultTheme, "/login"
 	page := loginPage{base: b, Code: code, Hint: s.initialHint(s.locale(r))}
 	if !s.logins.begin(addr, code) {
+		actor, actorID := s.loginAuditActor(r, code)
+		s.auditLogin(r, "deny", actor, actorID, "blocked")
 		page.Warn = s.T(r, "login.blocked")
 		s.render(w, http.StatusTooManyRequests, "login", page)
 		return
@@ -58,16 +60,23 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 	}
 	matched := bcrypt.CompareHashAndPassword(hash, []byte(password)) == nil
 	if err != nil || !matched || len(password) > 72 {
+		actor, actorID := unknownLoginActor, ""
+		if err == nil {
+			actor, actorID = auth.Code, auth.ID
+		}
+		s.auditLogin(r, "fail", actor, actorID, "mismatch")
 		page.Warn = s.T(r, "login.failed")
 		s.render(w, http.StatusBadRequest, "login", page)
 		return
 	}
 	s.logins.succeed(addr, code)
 	if !auth.Active {
+		s.auditLogin(r, "fail", auth.Code, auth.ID, "inactive")
 		page.Warn = s.T(r, "login.inactive")
 		s.render(w, http.StatusBadRequest, "login", page)
 		return
 	}
+	s.auditLogin(r, "ok", auth.Code, auth.ID, "")
 	s.writeSession(w, auth.ID, auth.SessionVersion, "")
 	if auth.MustChangePassword {
 		http.Redirect(w, r, "/password", http.StatusSeeOther)
@@ -83,6 +92,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.auditEvent(r, "ok", "logout", personFrom(r).ID, personFrom(r).Code, "")
 	s.clearSession(w)
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }
@@ -106,6 +116,7 @@ func (s *Server) handlePasswordPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if bcrypt.CompareHashAndPassword([]byte(auth.PasswordHash), []byte(current)) != nil {
+		s.auditEvent(r, "fail", "password_change", me.ID, me.Code, "wrong_current")
 		page.Warn = s.T(r, "password.wrong_current")
 		s.render(w, http.StatusBadRequest, "password", page)
 		return
@@ -124,6 +135,7 @@ func (s *Server) handlePasswordPost(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.auditEvent(r, "ok", "password_change", me.ID, me.Code, "")
 	if me.MustChangePassword {
 		_ = os.Remove(filepath.Join(s.cfg.DataDir, "initial-admin.txt"))
 	}

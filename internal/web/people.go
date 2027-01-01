@@ -3,6 +3,7 @@ package web
 import (
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"odysseus/internal/calc"
@@ -64,6 +65,7 @@ func (s *Server) handlePersonCreate(w http.ResponseWriter, r *http.Request) {
 	if msg == "" {
 		person, err := s.store.InsertPerson(r.Context(), in)
 		if err == nil {
+			s.auditEvent(r, "ok", "person_create", person.ID, person.Code, personFlagsDetail(person.IsAdmin, person.IsManager, person.Active))
 			s.redirect(w, r, "/people/"+person.ID, s.T(r, "people.created"))
 			return
 		}
@@ -100,6 +102,15 @@ func (s *Server) handlePersonUpdate(w http.ResponseWriter, r *http.Request) {
 		s.renderPersonError(w, r, id, in, s.T(r, "people.cannot_deactivate_self"))
 		return
 	}
+	before, err := s.store.GetPerson(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			http.Error(w, s.T(r, "error.not_found"), http.StatusNotFound)
+			return
+		}
+		s.fail(w, r, err)
+		return
+	}
 	if err := s.store.UpdatePerson(r.Context(), id, in); err != nil {
 		switch {
 		case errors.Is(err, store.ErrConflict):
@@ -113,7 +124,59 @@ func (s *Server) handlePersonUpdate(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	detail := personUpdateDetail(before, in)
+	s.auditEvent(r, "ok", "person_update", id, in.Code, detail)
+	if in.Password != "" {
+		s.auditEvent(r, "ok", "password_reset", id, in.Code, "")
+	}
 	s.redirect(w, r, "/people/"+id, s.T(r, "flash.saved"))
+}
+
+// personUpdateDetail は人材更新の監査ログ向けに、権限と在籍の変化を短くまとめます。
+func personUpdateDetail(before store.Person, in store.NewPerson) string {
+	var parts []string
+	if before.IsAdmin != in.IsAdmin {
+		if in.IsAdmin {
+			parts = append(parts, "admin_on")
+		} else {
+			parts = append(parts, "admin_off")
+		}
+	}
+	if before.IsManager != in.IsManager {
+		if in.IsManager {
+			parts = append(parts, "manager_on")
+		} else {
+			parts = append(parts, "manager_off")
+		}
+	}
+	if before.Active != in.Active {
+		if in.Active {
+			parts = append(parts, "active")
+		} else {
+			parts = append(parts, "inactive")
+		}
+	}
+	if before.Code != in.Code {
+		parts = append(parts, "code_from="+before.Code)
+	}
+	return strings.Join(parts, ",")
+}
+
+// personFlagsDetail は人材追加時の管理者・責任者・在籍を監査ログ向けにまとめます。
+func personFlagsDetail(admin, manager, active bool) string {
+	var parts []string
+	if admin {
+		parts = append(parts, "admin")
+	}
+	if manager {
+		parts = append(parts, "manager")
+	}
+	if active {
+		parts = append(parts, "active")
+	} else {
+		parts = append(parts, "inactive")
+	}
+	return strings.Join(parts, ",")
 }
 
 // handlePersonDelete は、確認用に入力したユーザーコードが一致したときだけ削除します。
@@ -148,13 +211,15 @@ func (s *Server) handlePersonDelete(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.auditEvent(r, "ok", "person_delete", person.ID, person.Code, "")
 	s.redirect(w, r, "/people", s.T(r, "flash.deleted"))
 }
 
 // handleRateCreate はパスの人材に、役割、適用開始日、時間単価・月間単価を追加します。
 func (s *Server) handleRateCreate(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if _, err := s.store.GetPerson(r.Context(), id); err != nil {
+	person, err := s.store.GetPerson(r.Context(), id)
+	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			http.Error(w, s.T(r, "error.not_found"), http.StatusNotFound)
 			return
@@ -182,9 +247,10 @@ func (s *Server) handleRateCreate(w http.ResponseWriter, r *http.Request) {
 		s.redirectWarn(w, r, "/people/"+id, msg)
 		return
 	}
-	if _, err := s.store.InsertRate(r.Context(), store.Rate{
+	created, err := s.store.InsertRate(r.Context(), store.Rate{
 		PersonID: id, RoleID: roleID, FromDate: date, HourlyYen: hourly, MonthlyYen: monthly,
-	}); err != nil {
+	})
+	if err != nil {
 		if errors.Is(err, store.ErrConflict) {
 			s.redirectWarn(w, r, "/people/"+id, s.T(r, "rates.conflict"))
 			return
@@ -192,13 +258,16 @@ func (s *Server) handleRateCreate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.auditEvent(r, "ok", "rate_create", created.ID, person.Code, date+" role="+roleID)
 	s.redirect(w, r, "/people/"+id, s.T(r, "rates.created"))
 }
 
 // handleRateDelete はパスの人材に属する単価を削除します。
 func (s *Server) handleRateDelete(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if err := s.store.DeleteRate(r.Context(), id, r.PathValue("rateID")); err != nil {
+	rateID := r.PathValue("rateID")
+	rate, ok := s.findRate(r, id, rateID)
+	if err := s.store.DeleteRate(r.Context(), id, rateID); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			http.Error(w, s.T(r, "error.not_found"), http.StatusNotFound)
 			return
@@ -206,7 +275,30 @@ func (s *Server) handleRateDelete(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	detail := ""
+	if ok {
+		detail = rate.FromDate + " " + rate.RoleName
+	}
+	personCode := id
+	if p, err := s.store.GetPerson(r.Context(), id); err == nil {
+		personCode = p.Code
+	}
+	s.auditEvent(r, "ok", "rate_delete", rateID, personCode, detail)
 	s.redirect(w, r, "/people/"+id, s.T(r, "rates.deleted"))
+}
+
+// findRate は personID の単価から rateID を探します。無ければ false です。
+func (s *Server) findRate(r *http.Request, personID, rateID string) (store.Rate, bool) {
+	rates, err := s.store.ListRates(r.Context(), personID)
+	if err != nil {
+		return store.Rate{}, false
+	}
+	for _, rate := range rates {
+		if rate.ID == rateID {
+			return rate, true
+		}
+	}
+	return store.Rate{}, false
 }
 
 // loadPerson はパスの人材と、その単価、役割一覧を読みます。無ければ 404 で false です。

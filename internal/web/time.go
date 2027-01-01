@@ -187,6 +187,15 @@ func (s *Server) handleTimeSave(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	detail := date
+	if page.PersonID != personFrom(r).ID {
+		detail += " proxy"
+	}
+	personCode := page.PersonID
+	if p, err := s.store.GetPerson(r.Context(), page.PersonID); err == nil {
+		personCode = p.Code
+	}
+	s.auditEvent(r, "ok", "time_save", page.PersonID, personCode, detail)
 	s.redirect(w, r, timeURL(date, page.PersonID), s.T(r, "flash.saved"))
 }
 

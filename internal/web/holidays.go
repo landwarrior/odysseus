@@ -65,6 +65,7 @@ func (s *Server) handleHolidayCreate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.auditEvent(r, "ok", "holiday_save", date, name, "")
 	s.redirect(w, r, "/holidays", s.T(r, "flash.saved"))
 }
 
@@ -84,6 +85,7 @@ func (s *Server) handleHolidayUpdate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.auditEvent(r, "ok", "holiday_update", date, name, "")
 	s.redirect(w, r, "/holidays", s.T(r, "flash.updated"))
 }
 
@@ -98,5 +100,6 @@ func (s *Server) handleHolidayDelete(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.auditEvent(r, "ok", "holiday_delete", date, "", "")
 	s.redirect(w, r, "/holidays", s.T(r, "flash.deleted"))
 }

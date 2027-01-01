@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"log"
 	"net/http"
 	"sort"
 	"strings"
@@ -86,6 +87,7 @@ func (s *Server) handleProjectCreate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.auditEvent(r, "ok", "project_create", id, project.Code, s.managerListDetail(r, managerIDs))
 	s.redirect(w, r, "/projects/"+id, s.T(r, "flash.saved"))
 }
 
@@ -161,6 +163,11 @@ func (s *Server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 		s.renderProject(w, r, page, http.StatusBadRequest, msg)
 		return
 	}
+	beforeManagers, err := s.store.ListProjectManagerIDs(r.Context(), id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	if _, err := s.store.SaveProjectAll(r.Context(), project, lines, s.projectTasks(forms), managerIDs); err != nil {
 		if msg := projectSaveWarning(s.locale(r), err); msg != "" {
 			s.renderProject(w, r, page, http.StatusBadRequest, msg)
@@ -173,7 +180,74 @@ func (s *Server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	detail := "manager_unknown"
+	afterManagers, err := s.store.ListProjectManagerIDs(r.Context(), id)
+	if err != nil {
+		log.Printf("案件更新後の責任者を読めません (%s): %v", id, err)
+	} else {
+		detail = s.managerChangeDetail(r, beforeManagers, afterManagers)
+	}
+	s.auditEvent(r, "ok", "project_update", id, project.Code, detail)
 	s.redirect(w, r, "/projects/"+id, s.T(r, "flash.saved"))
+}
+
+// managerListDetail は案件作成時の責任者を監査ログ向けにまとめます。いなければ空です。
+func (s *Server) managerListDetail(r *http.Request, ids []string) string {
+	var codes []string
+	seen := map[string]bool{}
+	for _, id := range ids {
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		codes = append(codes, s.personCodeOrID(r, id))
+	}
+	if len(codes) == 0 {
+		return ""
+	}
+	return "managers=" + strings.Join(codes, ",")
+}
+
+// managerChangeDetail は案件責任者の増減を監査ログ向けにまとめます。変化が無ければ空です。
+func (s *Server) managerChangeDetail(r *http.Request, before, after []string) string {
+	beforeSet := map[string]bool{}
+	afterSet := map[string]bool{}
+	for _, id := range before {
+		beforeSet[id] = true
+	}
+	for _, id := range after {
+		afterSet[id] = true
+	}
+	var parts []string
+	for _, id := range after {
+		if !beforeSet[id] {
+			parts = append(parts, "manager_add="+s.personCodeOrID(r, id))
+		}
+	}
+	for _, id := range before {
+		if !afterSet[id] {
+			parts = append(parts, "manager_remove="+s.personCodeOrID(r, id))
+		}
+	}
+	return strings.Join(parts, ",")
+}
+
+// personCodeOrID は personID のユーザーコードを返します。読めなければ ID のままです。
+func (s *Server) personCodeOrID(r *http.Request, personID string) string {
+	p, err := s.store.GetPerson(r.Context(), personID)
+	if err != nil {
+		return personID
+	}
+	return p.Code
+}
+
+// projectCodeOrID は projectID の案件番号を返します。読めなければ ID のままです。
+func (s *Server) projectCodeOrID(r *http.Request, projectID string) string {
+	p, err := s.store.GetProject(r.Context(), projectID)
+	if err != nil {
+		return projectID
+	}
+	return p.Code
 }
 
 // handleProjectDelete は、確認用のプロジェクト番号が一致したときだけ案件を削除します。
@@ -195,6 +269,7 @@ func (s *Server) handleProjectDelete(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.auditEvent(r, "ok", "project_delete", project.ID, project.Code, "")
 	s.redirect(w, r, "/projects", s.T(r, "flash.deleted"))
 }
 
@@ -753,7 +828,8 @@ func (s *Server) handleAssignCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	created := 0
 	for _, write := range writes {
-		if _, err := s.store.CreateAssignment(r.Context(), write); err != nil {
+		assignmentID, err := s.store.CreateAssignment(r.Context(), write)
+		if err != nil {
 			if errors.Is(err, store.ErrConflict) {
 				s.redirectWarn(w, r, "/projects/"+projectID+"/assign", s.T(r, "assign.duplicate_person"))
 				return
@@ -761,6 +837,15 @@ func (s *Server) handleAssignCreate(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
+		personCode := personID
+		if p, err := s.store.GetPerson(r.Context(), personID); err == nil {
+			personCode = p.Code
+		}
+		projectCode := projectID
+		if p, err := s.store.GetProject(r.Context(), projectID); err == nil {
+			projectCode = p.Code
+		}
+		s.auditEvent(r, "ok", "assignment_create", assignmentID, personCode, projectCode)
 		created++
 	}
 	if created == 1 {
@@ -793,6 +878,14 @@ func (s *Server) handleAssignUpdate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	detail := assignment.PersonCode
+	if write.PersonID != assignment.PersonID {
+		detail = assignment.PersonCode + " -> " + write.PersonID
+		if next, err := s.store.GetPerson(r.Context(), write.PersonID); err == nil {
+			detail = assignment.PersonCode + " -> " + next.Code
+		}
+	}
+	s.auditEvent(r, "ok", "assignment_update", assignment.ID, assignment.ProjectCode, detail)
 	s.redirect(w, r, "/projects/"+projectID+"/assign", s.T(r, "flash.saved"))
 }
 
@@ -806,6 +899,7 @@ func (s *Server) handleAssignDelete(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.auditEvent(r, "ok", "assignment_delete", assignment.ID, assignment.ProjectCode, assignment.PersonCode)
 	s.redirect(w, r, "/projects/"+assignment.ProjectID+"/assign", s.T(r, "flash.deleted"))
 }
 
